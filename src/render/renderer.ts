@@ -188,7 +188,7 @@ export class Renderer {
       const c = a.carry;
       if (c.type === 'egg') frameOf(itemCell('egg'), jaws.x, jaws.y, 0.6);
       else if (c.type !== 'none') {
-        const item = c.type === 'pebble' ? 'pebble' : c.value / c.units >= 4 ? 'frostberry' : 'berry';
+        const item = c.type === 'pebble' ? 'pebble' : c.kind ?? 'berry';
         frameOf(itemCell(item), jaws.x, jaws.y, 0.38 + Math.min(c.units, 7) * 0.05);
       }
     };

@@ -70,6 +70,12 @@ describe('carry, queen and eggs', () => {
     expect(s.scout.carry).toMatchObject({ type: 'food', units: 2 });
     expect(s.nodes.berry!).toBeLessThan(1.5);
   });
+  it('remembers what kind of food is in the jaws', () => {
+    const s = newGame(0);
+    put(s, NODES[1]!.at);
+    run(s, 0.2);
+    expect(s.scout.carry).toMatchObject({ type: 'food', kind: 'seed' });
+  });
   it('turns a fed queen into exactly one egg and one helper', () => {
     const s = newGame(0);
     s.queenFed = 9;

@@ -1,5 +1,5 @@
 import type { Levels } from './upgrades';
-import { BUGS, GATES, NODES, SCOUT_HOME, type BugKind, type GateId, type Point } from './world';
+import { BUGS, GATES, NODES, SCOUT_HOME, type BugKind, type FoodKind, type GateId, type Point } from './world';
 
 export const SCHEMA = 1;
 
@@ -9,7 +9,8 @@ export const ROLES: Role[] = ['forager', 'nurse', 'digger', 'guard'];
 /** What an ant is holding: food/pebble bits (value = what they are worth together) or one egg. */
 export type Carry =
   | { type: 'none' }
-  | { type: 'food' | 'pebble'; units: number; value: number }
+  /** `kind` is the last thing picked up, so it looks right in the jaws. */
+  | { type: 'food' | 'pebble'; units: number; value: number; kind?: FoodKind }
   | { type: 'egg'; egg: number };
 
 export interface Ant extends Point { px: number; py: number; face: 1 | -1; moving: boolean; carry: Carry }

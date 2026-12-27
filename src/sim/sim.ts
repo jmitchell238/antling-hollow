@@ -150,8 +150,8 @@ function pickUp(s: GameState, ant: Ant, node: NodeDef): boolean {
   if ((s.nodes[node.id] ?? 0) < 1) return false;
   s.nodes[node.id]! -= 1;
   ant.carry = c.type === 'none'
-    ? { type: node.gives, units: 1, value: node.value }
-    : { type: c.type, units: c.units + 1, value: c.value + node.value };
+    ? { type: node.gives, units: 1, value: node.value, kind: node.kind }
+    : { type: c.type, units: c.units + 1, value: c.value + node.value, kind: node.kind };
   return true;
 }
 
@@ -173,7 +173,7 @@ function deposit(s: GameState, ant: Ant, events: GameEvent[]): boolean {
     }
     s.food = Math.min(max, s.food + each);
   }
-  ant.carry = c.units <= 1 ? { type: 'none' } : { type: c.type, units: c.units - 1, value: c.value - each };
+  ant.carry = c.units <= 1 ? { type: 'none' } : { ...c, units: c.units - 1, value: c.value - each };
   events.push({ type: 'deposit', at: atQueen ? QUEEN_SPOT : PANTRY_SPOT });
   return true;
 }
