@@ -1,5 +1,5 @@
 import { guide } from '../sim/guide';
-import { activeBugs, dugSet, gateMissing } from '../sim/rules';
+import { activeBugs, dugSet, eggCost, gateMissing, queenHungry } from '../sim/rules';
 import { gateCentre, touchesGate } from '../sim/sim';
 import type { Ant, GameState, Helper } from '../sim/state';
 import { stats } from '../sim/upgrades';
@@ -131,6 +131,13 @@ export class Renderer {
     for (const b of BEDS) frameOf(itemCell('bed'), b.x * T, b.y * T, 1.2);
     const laying = this.laying > 0;
     frameOf(queenCell(laying, Math.floor(time * (laying ? 6 : 2.5))), QUEEN_SPOT.x * T, QUEEN_SPOT.y * T, 2.9, Math.PI);
+
+    // How full the queen is, with the egg she is working toward at the end.
+    if (queenHungry(s)) {
+      const x = QUEEN_SPOT.x * T, y = (QUEEN_SPOT.y - 1.35) * T;
+      this.bar(x, y, s.queenFed / eggCost(s), '#ff8fb1');
+      frameOf(itemCell('egg'), x + 1.35 * T, y + 4, 1);
+    }
 
     for (const n of NODES) {
       if (!roomIsOpen(dug, n.room)) continue;

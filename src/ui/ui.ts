@@ -45,6 +45,7 @@ export class Ui {
   private sheet = el('div', { className: 'sheet', hidden: true });
   private banner = el('div', { className: 'banner', hidden: true });
   private bannerTimer = 0;
+  private lastFood: number | null = null;
 
   constructor(private root: HTMLElement, private host: Host) {
     const chip = (name: IconName): [HTMLElement, HTMLSpanElement] => {
@@ -84,6 +85,12 @@ export class Ui {
       if (node.textContent !== text) node.textContent = text;
     };
     set(this.hud.food, `${Math.floor(s.food)}/${st.pantryMax}`);
+    // A little hop when food arrives, so it is clear where it went.
+    const food = Math.floor(s.food);
+    if (this.lastFood !== null && food > this.lastFood) {
+      this.hud.food.parentElement!.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.25)', background: '#ffe680' }, { transform: 'scale(1)' }], 260);
+    }
+    this.lastFood = food;
     set(this.hud.pebbles, `${s.pebbles}`);
     set(this.hud.helpers, `${s.helpers.length}/${st.maxHelpers}`);
     this.upButton.classList.toggle('ready', UPGRADE_IDS.some((id) => {
