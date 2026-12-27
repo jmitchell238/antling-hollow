@@ -25,7 +25,8 @@ npm run build
 ```
 
 - `src/sim/` is the whole game with no drawing in it: map, rules, helpers, saving, time away.
-- `src/render/` draws it. All art is code (`sprites.ts`, `terrain.ts`).
+- `src/render/` draws it. Creatures and food come from `public/art/atlas.png`; ground and buttons are drawn in code.
+- `tools/sprite-svg.js` is the source of every sprite and animation frame. `node tools/build-sheet.mjs sheet.svg` writes the sheet, which is uploaded to the "Antling Hollow sprites" Figma file and exported as `atlas.png`.
 - `src/platform/` is input, sound, storage, updates. `src/ui/` is the buttons and panels.
 - `tools/art.ts` draws the app icon and Arcade Hub cover from the game's sprites.
 

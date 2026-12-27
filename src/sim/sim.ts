@@ -28,8 +28,8 @@ export function gridFor(s: GameState): Grid {
 }
 
 const near = (a: Point, b: Point, r: number): boolean => (a.x - b.x) ** 2 + (a.y - b.y) ** 2 <= r * r;
-const gateCentre = (g: GateDef): Point => ({ x: g.rect.x + g.rect.w / 2, y: g.rect.y + g.rect.h / 2 });
-const touchesGate = (p: Point, g: GateDef, reach = 0.75): boolean => {
+export const gateCentre = (g: GateDef): Point => ({ x: g.rect.x + g.rect.w / 2, y: g.rect.y + g.rect.h / 2 });
+export const touchesGate = (p: Point, g: GateDef, reach = 0.75): boolean => {
   const dx = Math.max(g.rect.x - p.x, 0, p.x - (g.rect.x + g.rect.w));
   const dy = Math.max(g.rect.y - p.y, 0, p.y - (g.rect.y + g.rect.h));
   return dx * dx + dy * dy <= reach * reach;

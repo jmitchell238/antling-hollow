@@ -30,9 +30,9 @@ function pic(source: HTMLCanvasElement, className = 'pic'): HTMLImageElement {
 
 const UPGRADE_ICON: Record<UpgradeId, () => HTMLCanvasElement> = {
   carry: () => foodSprite('berry'),
-  speed: () => antSprite('scout', 1),
+  speed: () => antSprite('scout', 'walk', 1),
   dig: () => icon('dig'),
-  hatch: () => antSprite('nurse', 0),
+  hatch: () => antSprite('nurse'),
   nest: () => icon('helpers'),
   guard: () => icon('heart'),
   pantry: () => foodSprite('seed'),
@@ -173,7 +173,7 @@ export class Ui {
 
   private helpers(): void {
     const s = this.host.state();
-    if (!s.helpers.length) return this.open('No helpers yet', el('div', { className: 'row' }, pic(foodSprite('berry'), 'big'), '➜', pic(antSprite('nurse', 0), 'big')));
+    if (!s.helpers.length) return this.open('No helpers yet', el('div', { className: 'row' }, pic(foodSprite('berry'), 'big'), '➜', pic(antSprite('nurse'), 'big')));
     const rows = ROLES.map((role) => {
       const count = s.helpers.filter((h) => h.role === role).length;
       const move = (from: Role | undefined, to: Role | undefined, sign: string): HTMLButtonElement => {
@@ -193,7 +193,7 @@ export class Ui {
         .sort((a, b) => b[1] - a[1])[0]!;
       const spare: Role = role === 'forager' ? 'nurse' : 'forager';
       return el('div', { className: 'row' },
-        pic(antSprite(role, 0), 'big'), el('span', { className: 'name' }, ROLE_LABEL[role]),
+        pic(antSprite(role), 'big'), el('span', { className: 'name' }, ROLE_LABEL[role]),
         move(count ? role : undefined, spare, '−'), el('b', {}, `${count}`), move(busiest[1] ? busiest[0] : undefined, role, '+'));
     });
     this.open('Who does what?', ...rows);
@@ -237,7 +237,7 @@ export class Ui {
 
   party(): void {
     this.open('Your colony is huge and happy!', el('div', { className: 'row' },
-      pic(antSprite('scout', 0), 'big'), pic(bugSprite('beetle'), 'big'), pic(bugSprite('spider'), 'big'), pic(bugSprite('frostbug'), 'big')),
+      pic(antSprite('scout'), 'big'), pic(bugSprite('beetle'), 'big'), pic(bugSprite('spider'), 'big'), pic(bugSprite('frostbug'), 'big')),
     el('p', { className: 'note' }, 'You explored everywhere. Keep playing as long as you like.'));
   }
 }

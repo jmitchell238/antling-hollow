@@ -1,10 +1,31 @@
 import { guide } from '../sim/guide';
 import { activeBugs, dugSet, gateMissing } from '../sim/rules';
-import type { Ant, GameState } from '../sim/state';
+import { gateCentre, touchesGate } from '../sim/sim';
+import type { Ant, GameState, Helper } from '../sim/state';
 import { stats } from '../sim/upgrades';
-import { BEDS, COLS, GATES, NODES, PANTRY_SPOT, QUEEN_SPOT, ROWS, roomIsOpen, type Point } from '../sim/world';
-import { antSprite, bedSprite, bugSprite, eggSprite, foodSprite, icon, queenSprite, type AntLook } from './sprites';
+import { BEDS, BUGS, COLS, GATES, NODES, PANTRY_SPOT, QUEEN_SPOT, ROWS, roomIsOpen, type Point } from '../sim/world';
+import { antCell, bugCell, itemCell, queenCell, type AntAction, type AntLook, type Cell } from './atlas';
+import { bugSprite, drawCell, icon } from './sprites';
 import { T, paintTerrain } from './terrain';
+
+interface Pose { action: AntAction; toward?: Point }
+
+/** A helper that has arrived is doing its job; show it. */
+function helperPose(s: GameState, h: Helper): Pose | null {
+  const task = h.task;
+  if (!task || h.path.length) return null;
+  switch (task.kind) {
+    case 'dig': {
+      const gate = GATES.find((g) => g.id === task.gate)!;
+      return { action: 'dig', toward: gateCentre(gate) };
+    }
+    case 'fight': return { action: 'bite', toward: BUGS.find((b) => b.kind === task.bug)!.at };
+    case 'gather': return { action: 'give', toward: NODES.find((n) => n.id === task.node)!.at };
+    case 'deliver': return { action: 'give', toward: task.to === 'queen' ? QUEEN_SPOT : PANTRY_SPOT };
+    case 'layEgg': return { action: 'give', toward: BEDS[task.bed]! };
+    default: return null;
+  }
+}
 
 interface Puff { x: number; y: number; vx: number; vy: number; life: number; color: string }
 /** Touch devices stay near one megapixel (old tablets); computers can afford a sharp picture. */
@@ -22,6 +43,10 @@ export class Renderer {
   private joyRadius = 60;
   /** The way each ant faces; it keeps its last heading while standing still. */
   private headings = new WeakMap<Ant, number>();
+  /** Tiles walked, so feet step with the ground instead of sliding. */
+  private walked = new WeakMap<Ant, number>();
+  private handling = 0;
+  private laying = 0;
 
   constructor(private canvas: HTMLCanvasElement) {
     this.g = canvas.getContext('2d', { alpha: false })!;
@@ -35,6 +60,15 @@ export class Renderer {
     this.canvas.width = Math.round(this.width * dpr);
     this.canvas.height = Math.round(this.height * dpr);
     this.scale = dpr;
+  }
+
+  /** The scout just picked something up or handed it over. */
+  handled(): void {
+    this.handling = 0.4;
+  }
+
+  laid(): void {
+    this.laying = 0.9;
   }
 
   burst(at: Point, color: string, count = 8): void {
@@ -69,59 +103,89 @@ export class Renderer {
     g.setTransform(this.scale * zoom, 0, 0, this.scale * zoom, -this.cam.x * this.scale * zoom, -this.cam.y * this.scale * zoom);
     g.drawImage(this.terrain, 0, 0, COLS * T, ROWS * T);
 
-    const put = (img: HTMLCanvasElement, x: number, y: number, size: number, turn = 0): void => {
+    const place = (x: number, y: number, size: number, turn: number, paint: (w: number) => void): void => {
       const w = size * T;
       if (x + w < this.cam.x || x - w > this.cam.x + viewW || y + w < this.cam.y || y - w > this.cam.y + viewH) return;
       g.save();
       g.translate(x, y);
       if (turn) g.rotate(turn);
-      g.drawImage(img, -w / 2, -w / 2, w, w);
+      paint(w);
       g.restore();
     };
+    const put = (img: HTMLCanvasElement, x: number, y: number, size: number): void => place(x, y, size, 0, (w) => g.drawImage(img, -w / 2, -w / 2, w, w));
+    const frameOf = (cell: Cell, x: number, y: number, size: number, turn = 0): void => place(x, y, size, turn, (w) => drawCell(g, cell, -w / 2, -w / 2, w));
     const time = s.time;
+    this.handling = Math.max(0, this.handling - dt);
+    this.laying = Math.max(0, this.laying - dt);
 
-    if (s.food > 0) for (let i = 0; i < Math.min(12, Math.ceil(s.food / 15)); i++) put(foodSprite(i % 2 ? 'seed' : 'berry'), (PANTRY_SPOT.x - 1.6 + (i % 4) * 0.55) * T, (13.55 - Math.floor(i / 4) * 0.45) * T, 0.75);
+    if (s.food > 0) for (let i = 0; i < Math.min(12, Math.ceil(s.food / 15)); i++) frameOf(itemCell(i % 2 ? 'seed' : 'berry'), (PANTRY_SPOT.x - 1.6 + (i % 4) * 0.55) * T, (13.55 - Math.floor(i / 4) * 0.45) * T, 0.75);
     this.pad(PANTRY_SPOT, 'food', time);
-    put(queenSprite(), QUEEN_SPOT.x * T, (QUEEN_SPOT.y - 0.05 + Math.sin(time * 2) * 0.04) * T, 2.7, Math.PI);
-    for (const b of BEDS) put(bedSprite(), b.x * T, b.y * T, 1.2);
+    for (const b of BEDS) frameOf(itemCell('bed'), b.x * T, b.y * T, 1.2);
+    const laying = this.laying > 0;
+    frameOf(queenCell(laying, Math.floor(time * (laying ? 6 : 2.5))), QUEEN_SPOT.x * T, QUEEN_SPOT.y * T, 2.9, Math.PI);
 
     for (const n of NODES) {
       if (!roomIsOpen(dug, n.room)) continue;
       const fill = (s.nodes[n.id] ?? 0) / n.max;
-      put(foodSprite(n.kind), n.at.x * T, n.at.y * T - (0.15 + fill * 0.25) * T, 0.8 + fill * 0.9);
+      frameOf(itemCell(n.kind), n.at.x * T, n.at.y * T - (0.15 + fill * 0.25) * T, 0.8 + fill * 0.9);
     }
     for (const egg of s.eggs) {
       if (egg.where === 'carried') continue;
       const wobble = egg.where === 'bed' && egg.left < 4 ? Math.sin(time * 18) * 0.06 : 0;
-      put(eggSprite(), (egg.x + wobble) * T, egg.y * T, 0.95);
+      frameOf(itemCell('egg'), (egg.x + wobble) * T, egg.y * T, 0.95);
       if (egg.where === 'bed') this.ring(egg.x * T, egg.y * T, 0.55 * T, 1 - egg.left / stats(s.upgrades).hatchSeconds, '#4fae4a');
     }
 
-    const drawAnt = (a: Ant, look: AntLook, size: number, lane = 0): void => {
+    const bugs = activeBugs(s);
+    const drawAnt = (a: Ant, look: AntLook, size: number, pose: Pose | null, seed: number, lane = 0): void => {
       const p = at(a);
       const dx = a.x - a.px, dy = a.y - a.py;
-      if (Math.hypot(dx, dy) > 0.001) this.headings.set(a, Math.atan2(dy, dx));
+      if (a.moving && Math.hypot(dx, dy) > 0.001) {
+        this.headings.set(a, Math.atan2(dy, dx));
+        this.walked.set(a, (this.walked.get(a) ?? 0) + Math.hypot(a.x - a.px, a.y - a.py) * dt * 15);
+      } else if (pose?.toward) this.headings.set(a, Math.atan2(pose.toward.y - a.y, pose.toward.x - a.x));
       const way = this.headings.get(a) ?? 0;
       // A little to one side, so a busy trail does not stack into one ant.
       p.x -= Math.sin(way) * lane * T;
       p.y += Math.cos(way) * lane * T;
-      const frame = a.moving ? 1 + (Math.floor(time * 8) % 2) : 0;
-      put(antSprite(look, frame), p.x, p.y, size, way);
+      let action: AntAction = 'idle';
+      let frame = Math.floor(time * 3 + seed);
+      if (a.moving) {
+        action = 'walk';
+        // One full stride for every 0.9 tiles.
+        frame = Math.floor(((this.walked.get(a) ?? 0) / 0.9) * 8);
+      } else if (pose) {
+        action = pose.action;
+        frame = Math.floor(time * 10 + seed);
+      }
+      frameOf(antCell(look, action, frame), p.x, p.y, size, way);
       // Loads ride in the jaws, out in front.
       const c = a.carry;
-      const jaws = { x: p.x + Math.cos(way) * size * 0.5 * T, y: p.y + Math.sin(way) * size * 0.5 * T };
-      if (c.type === 'egg') put(eggSprite(), jaws.x, jaws.y, 0.6);
+      const jaws = { x: p.x + Math.cos(way) * size * 0.43 * T, y: p.y + Math.sin(way) * size * 0.43 * T };
+      if (c.type === 'egg') frameOf(itemCell('egg'), jaws.x, jaws.y, 0.6);
       else if (c.type !== 'none') {
-        const img = c.type === 'pebble' ? icon('pebble') : foodSprite(c.value / c.units >= 4 ? 'frostberry' : 'berry');
-        put(img, jaws.x, jaws.y, 0.38 + Math.min(c.units, 7) * 0.05);
+        const item = c.type === 'pebble' ? 'pebble' : c.value / c.units >= 4 ? 'frostberry' : 'berry';
+        frameOf(itemCell(item), jaws.x, jaws.y, 0.38 + Math.min(c.units, 7) * 0.05);
       }
     };
-    for (const h of s.helpers) drawAnt(h, h.role, 1.1, ((h.id % 3) - 1) * 0.26);
-    drawAnt(s.scout, 'scout', 1.45);
+    for (const h of s.helpers) drawAnt(h, h.role, 1.25, helperPose(s, h), h.id, ((h.id % 3) - 1) * 0.26);
+    // A soft light on the ground marks the player's ant.
+    g.save();
+    g.globalAlpha = 0.55 + Math.sin(time * 3) * 0.1;
+    const glow = g.createRadialGradient(me.x, me.y, 0, me.x, me.y, 0.95 * T);
+    glow.addColorStop(0, 'rgba(255,240,150,0.9)');
+    glow.addColorStop(1, 'rgba(255,240,150,0)');
+    g.fillStyle = glow;
+    g.fillRect(me.x - T, me.y - T, 2 * T, 2 * T);
+    g.restore();
+    drawAnt(s.scout, 'scout', 1.55, this.scoutPose(s), 0);
 
-    for (const { bug, def } of activeBugs(s)) {
-      put(bugSprite(def.kind), def.at.x * T, (def.at.y - 0.2 + Math.sin(time * 3) * 0.06) * T, def.kind === 'beetle' ? 1.7 : 2.1, Math.atan2(s.scout.y - def.at.y, s.scout.x - def.at.x));
-      if (bug.courage < def.courage - 0.5) this.bar(def.at.x * T, (def.at.y - 1.4) * T, bug.courage / def.courage, '#f4a63a');
+    for (const { bug, def } of bugs) {
+      const angry = Math.hypot(s.scout.x - def.at.x, s.scout.y - def.at.y) < 1.5
+        || s.helpers.some((h) => h.task?.kind === 'fight' && h.task.bug === def.kind && !h.path.length);
+      frameOf(bugCell(def.kind, angry, Math.floor(time * (angry ? 9 : 3))), def.at.x * T, (def.at.y - 0.2) * T,
+        def.kind === 'beetle' ? 1.9 : 2.3, Math.atan2(s.scout.y - def.at.y, s.scout.x - def.at.x));
+      if (bug.courage < def.courage - 0.5) this.bar(def.at.x * T, (def.at.y - 1.5) * T, bug.courage / def.courage, '#f4a63a');
     }
     if (s.scout.hearts < stats(s.upgrades).hearts) {
       for (let i = 0; i < stats(s.upgrades).hearts; i++) {
@@ -166,6 +230,16 @@ export class Renderer {
       this.disc(stick.x + stick.dx * this.joyRadius, stick.y + stick.dy * this.joyRadius, this.joyRadius * 0.45, '#fff');
       g.globalAlpha = 1;
     }
+  }
+
+  /** What the scout is doing when it stands still. */
+  private scoutPose(s: GameState): Pose | null {
+    const me = s.scout;
+    const gate = GATES.find((g) => !s.gates[g.id].dug && !gateMissing(s, g) && touchesGate(me, g));
+    if (gate) return { action: 'dig', toward: gateCentre(gate) };
+    const bug = activeBugs(s).find((b) => Math.hypot(me.x - b.def.at.x, me.y - b.def.at.y) < 1.5);
+    if (bug) return { action: 'bite', toward: bug.def.at };
+    return this.handling > 0 ? { action: 'give' } : null;
   }
 
   private disc(x: number, y: number, r: number, color: string): void {

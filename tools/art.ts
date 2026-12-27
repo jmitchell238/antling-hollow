@@ -1,12 +1,32 @@
 /** Poster art for the app icon and the Arcade Hub cover, built from the game's own sprites. Loaded by a browser from the dev server. */
-import { antSprite, bugSprite, eggSprite, foodSprite, queenSprite, setDetail } from '../src/render/sprites';
+import source from './sprite-svg.js?raw';
 
-export function poster(width: number, height: number, kind: 'icon' | 'cover'): HTMLCanvasElement {
+interface SheetCell { name: string; svg(): string }
+const cells: SheetCell[] = (new Function(`${source}\nreturn sheet();`)() as { cells: SheetCell[] }[]).flatMap((r) => r.cells);
+const images = new Map<string, HTMLImageElement>();
+
+async function load(name: string): Promise<void> {
+  const img = new Image();
+  const svg = cells.find((c) => c.name === name)!.svg().replace('width="100" height="100"', 'width="800" height="800"');
+  img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+  await img.decode();
+  images.set(name, img);
+}
+
+const art = (name: string): HTMLImageElement => images.get(name)!;
+const antSprite = (look: string, frame: number): HTMLImageElement => art(`${look}/walk/${frame}`);
+const bugSprite = (kind: string): HTMLImageElement => art(`${kind}/idle/0`);
+const eggSprite = (): HTMLImageElement => art('item/egg');
+const foodSprite = (kind: string): HTMLImageElement => art(`item/${kind}`);
+const queenSprite = (): HTMLImageElement => art('queen/idle/0');
+const USED = ['scout/walk/1', 'forager/walk/1', 'nurse/walk/2', 'digger/walk/1', 'guard/walk/2', 'queen/idle/0', 'beetle/idle/0', 'item/egg', 'item/berry', 'item/seed'];
+
+export async function poster(width: number, height: number, kind: 'icon' | 'cover'): Promise<HTMLCanvasElement> {
+  await Promise.all(USED.map(load));
   const c = document.createElement('canvas');
   c.width = width;
   c.height = height;
   const g = c.getContext('2d')!;
-  setDetail(4);
   const u = width / 100;
   const h = height / u;
   g.scale(u, u);
@@ -44,7 +64,7 @@ export function poster(width: number, height: number, kind: 'icon' | 'cover'): H
     g.stroke();
     g.fill();
   };
-  const put = (img: HTMLCanvasElement, x: number, y: number, size: number, turn = 0): void => {
+  const put = (img: HTMLImageElement, x: number, y: number, size: number, turn = 0): void => {
     g.save();
     g.translate(x, y);
     g.rotate(turn);

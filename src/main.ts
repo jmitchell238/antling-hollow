@@ -4,7 +4,7 @@ import { Input } from './platform/input';
 import { loadGame, saveGame } from './platform/store';
 import { startUpdates } from './platform/update';
 import { Renderer } from './render/renderer';
-import { antSprite, bugSprite, icon } from './render/sprites';
+import { antSprite, bugSprite, icon, loadSheet } from './render/sprites';
 import { applyOffline } from './sim/offline';
 import { allDone } from './sim/rules';
 import { STEP, step, type GameEvent } from './sim/sim';
@@ -13,6 +13,7 @@ import { GATES, type GateId } from './sim/world';
 import { Ui } from './ui/ui';
 
 async function start(): Promise<void> {
+  await loadSheet();
   const canvas = document.querySelector<HTMLCanvasElement>('#field')!;
   const renderer = new Renderer(canvas);
   const input = new Input(canvas);
@@ -44,18 +45,25 @@ async function start(): Promise<void> {
     for (const e of events) {
       // Only the scout's own doings make noise; a busy colony would not stop chattering otherwise.
       const mine = Math.hypot(e.at.x - state.scout.x, e.at.y - state.scout.y) < 3;
-      if (e.type === 'pickup' && mine) play('pickup');
+      if (e.type === 'pickup' && mine) {
+        play('pickup');
+        renderer.handled();
+      }
       else if (e.type === 'deposit') {
-        if (mine) play('deposit');
+        if (mine) {
+        play('deposit');
+        renderer.handled();
+      }
         renderer.burst(e.at, '#ffd23c', 4);
       } else if (e.type === 'egg') {
         play('egg');
+      renderer.laid();
         renderer.burst(e.at, '#fff', 10);
       } else if (e.type === 'hatch') {
         play('hatch');
         renderer.burst(e.at, '#ffb347', 14);
         const newest = state.helpers[state.helpers.length - 1];
-        if (newest) ui.cheer([antSprite(newest.role, 0)], 'A new helper!');
+        if (newest) ui.cheer([antSprite(newest.role)], 'A new helper!');
       } else if (e.type === 'dug') {
         play('dug');
         renderer.burst(e.at, '#c98d52', 24);
