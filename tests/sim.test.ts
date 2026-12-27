@@ -7,7 +7,7 @@ import { parseSave, serialize } from '../src/sim/save';
 import { STEP, buy, digSpot, gridFor, reassign, step, type GameEvent } from '../src/sim/sim';
 import { newGame, type GameState, type Role } from '../src/sim/state';
 import { UPGRADE_IDS } from '../src/sim/upgrades';
-import { BEDS, BUGS, GATES, NODES, QUEEN_SPOT, ROOMS, buildGrid, type GateId, type Point } from '../src/sim/world';
+import { BEDS, BUGS, GATES, NODES, PANTRY_SPOT, QUEEN_SPOT, ROOMS, buildGrid, type GateId, type Point } from '../src/sim/world';
 
 const still = { x: 0, y: 0 };
 const run = (s: GameState, seconds: number, events: GameEvent[] = []): GameEvent[] => {
@@ -94,6 +94,15 @@ describe('carry, queen and eggs', () => {
     s.scout.carry = { type: 'food', units: 3, value: 3, kind: 'berry' };
     run(s, 1);
     expect(s.queenFed).toBe(3);
+  });
+  it('remembers which foods are in the pantry, newest first', () => {
+    const s = newGame(0);
+    for (const kind of ['berry', 'mushroom', 'berry', 'mushroom'] as const) {
+      put(s, PANTRY_SPOT);
+      s.scout.carry = { type: 'food', units: 1, value: 1, kind };
+      run(s, 0.5);
+    }
+    expect(s.stocked).toEqual(['mushroom', 'berry']);
   });
   it('turns a fed queen into exactly one egg and one helper', () => {
     const s = newGame(0);

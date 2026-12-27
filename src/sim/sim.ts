@@ -173,6 +173,7 @@ function deposit(s: GameState, ant: Ant, events: GameEvent[], mayFeed = true): b
       return false;
     }
     s.food = Math.min(max, s.food + each);
+    if (c.kind) s.stocked = [c.kind, ...s.stocked.filter((k) => k !== c.kind)];
   }
   ant.carry = c.units <= 1 ? { type: 'none' } : { ...c, units: c.units - 1, value: c.value - each };
   events.push({ type: 'deposit', at: atQueen ? QUEEN_SPOT : PANTRY_SPOT });

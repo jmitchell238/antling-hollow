@@ -23,6 +23,7 @@ export function parseSave(text: string): GameState | null {
     // Saves from before the surface became one row: bring ants down onto it.
     for (const p of [s.scout, ...s.helpers, ...s.helpers.flatMap((h) => h.path)]) if (p.y < 4) p.y = 4.5;
     s.nodes = { ...blank.nodes, ...s.nodes };
+    if (!Array.isArray(s.stocked)) s.stocked = [];
     return s;
   } catch {
     return null;

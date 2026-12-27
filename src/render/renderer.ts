@@ -126,7 +126,9 @@ export class Renderer {
     this.handling = Math.max(0, this.handling - dt);
     this.laying = Math.max(0, this.laying - dt);
 
-    if (s.food > 0) for (let i = 0; i < Math.min(12, Math.ceil(s.food / 15)); i++) frameOf(itemCell(i % 2 ? 'seed' : 'berry'), (PANTRY_SPOT.x - 1.6 + (i % 4) * 0.55) * T, (13.55 - Math.floor(i / 4) * 0.45) * T, 0.75);
+    // What has been brought in; food from rewards alone is drawn as berries and seeds.
+    const pile = s.stocked.length ? s.stocked : (['berry', 'seed'] as const);
+    if (s.food > 0) for (let i = 0; i < Math.min(12, Math.ceil(s.food / 15)); i++) frameOf(itemCell(pile[i % pile.length]!), (PANTRY_SPOT.x - 1.6 + (i % 4) * 0.55) * T, (13.55 - Math.floor(i / 4) * 0.45) * T, 0.75);
     this.pad(PANTRY_SPOT, 'food', time);
     for (const b of BEDS) frameOf(itemCell('bed'), b.x * T, b.y * T, 1.2);
     const laying = this.laying > 0;

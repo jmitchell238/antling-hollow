@@ -56,6 +56,8 @@ export interface GameState {
   bugs: Bug[];
   upgrades: Levels;
   hatched: number;
+  /** Kinds of food delivered to the pantry, newest first, for drawing the pile. */
+  stocked: FoodKind[];
 }
 
 export function newGame(now = Date.now()): GameState {
@@ -75,5 +77,6 @@ export function newGame(now = Date.now()): GameState {
     bugs: BUGS.map((b) => ({ kind: b.kind, courage: b.courage, away: 0, chased: false, bump: 0 })),
     upgrades: { carry: 0, speed: 0, dig: 0, hatch: 0, nest: 0, guard: 0, pantry: 0 },
     hatched: 0,
+    stocked: [],
   };
 }
