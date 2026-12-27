@@ -1,0 +1,44 @@
+import { defineConfig } from 'vite';
+import { readFileSync } from 'node:fs';
+import { VitePWA } from 'vite-plugin-pwa';
+
+// One version for the whole game, in the same place and form as the other arcade games: public/js/config.js.
+const versionFile = readFileSync(new URL('./public/js/config.js', import.meta.url), 'utf-8');
+const gameVersion = /GAME_VERSION\s*=\s*'([^']+)'/.exec(versionFile)?.[1] ?? '0.0.000';
+
+export default defineConfig({
+  base: '/antling-hollow/',
+  define: { __APP_VERSION__: JSON.stringify(gameVersion) },
+  // First-generation iPad Pro tops out at iPadOS 16.
+  build: { target: ['es2020', 'safari16'] },
+  server: { headers: { 'Cache-Control': 'no-store' } },
+  plugins: [
+    VitePWA({
+      // 'prompt': src/platform/update.ts decides when a waiting version is switched on (after the save).
+      registerType: 'prompt',
+      includeAssets: ['icons/apple-touch-icon-180.png'],
+      manifest: {
+        name: 'Antling Hollow',
+        short_name: 'Antling Hollow',
+        description: 'Run a friendly ant colony: gather, hatch helpers and dig deeper.',
+        id: '/antling-hollow/',
+        start_url: '/antling-hollow/',
+        scope: '/antling-hollow/',
+        display: 'fullscreen',
+        display_override: ['fullscreen', 'standalone'],
+        orientation: 'any',
+        background_color: '#8fd3f4',
+        theme_color: '#8fd3f4',
+        icons: [
+          { src: 'icons/icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
+          { src: 'icons/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
+          { src: 'icons/maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+        ],
+      },
+      workbox: {
+        globPatterns: ['**/*.{js,css,html,png,json,webmanifest}'],
+        dontCacheBustURLsMatching: /-[A-Za-z0-9_-]{8}\.(?:js|css)$/,
+      },
+    }),
+  ],
+});

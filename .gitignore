@@ -5,3 +5,10 @@
 .beads-credential-key
 .beads/proxieddb/
 *.gate.lock*
+
+node_modules/
+dist/
+dev-dist/
+coverage/
+*.log
+.playwright-mcp/
