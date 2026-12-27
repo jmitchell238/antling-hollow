@@ -132,6 +132,69 @@ function ant(look, action, frame, count) {
   return p.svg(0.91);
 }
 
+/** The same ant from the side, for the surface: feet on the ground line (y = 86), facing right. */
+function antSide(look, action, frame, count) {
+  const L = LOOKS[look];
+  const p = painter();
+  const phase = frame / count;
+  const wave = Math.sin(phase * Math.PI * 2);
+  const give = action === 'give';
+  const lunge = give ? [0, 3, 4, 1][frame % 4] : 0;
+  const open = give ? [0.2, 0.6, 0.9, 0.5][frame % 4] : 0.3;
+  const bob = action === 'walk' ? Math.sin(phase * Math.PI * 4) * 1.2 : wave * 0.5;
+  const feelers = action === 'idle' ? [0, 4, 0, -4][frame % 4] : give ? [2, -5, -7, -2][frame % 4] : wave * 4;
+  const ground = 86;
+  const w = L.thick || 1;
+  const dip = give ? [0, 3, 5, 2][frame % 4] : 0;
+
+  p.shadow(48, ground, 38, 6);
+  // Three legs each side; knees ride high and the two tripods take turns.
+  const leg = (i, far) => {
+    const tripod = (i + (far ? 1 : 0)) % 2;
+    const a = phase * Math.PI * 2 + tripod * Math.PI;
+    const swing = action === 'walk' ? Math.cos(a) * 8 : 0;
+    const lift = action === 'walk' ? Math.max(0, -Math.sin(a)) * 7 : 0;
+    const hip = [[60, 55, 50][i] + (far ? 3 : 0), 63 + bob];
+    const reach = [20, 2, -22][i] * L.legs;
+    const foot = [hip[0] + reach + swing + (far ? 4 : 0), ground - lift - (far ? 3 : 0)];
+    const knee = [hip[0] + reach * 0.55 + swing * 0.5, hip[1] - 4 - lift * 0.5 + (i === 1 ? 3 : 0)];
+    const color = far ? L.edge : L.leg;
+    p.line([hip, knee], color, 3.6 * w);
+    p.line([knee, [foot[0] - 3, foot[1] - 3]], color, 2.4 * w);
+    p.line([[foot[0] - 3, foot[1] - 3], [foot[0] + 3, foot[1]]], color, 1.6 * w);
+    p.oval(knee[0], knee[1], 1.9 * w, 1.9 * w, color);
+  };
+  for (let i = 0; i < 3; i++) leg(i, true);
+
+  const gx = 27, gy = 57 + bob * 0.6, grx = 18 * L.gaster, gry = 13 * L.gaster;
+  p.chitin(gx, gy, grx, gry, L);
+  for (const k of [-0.25, 0.15, 0.5]) p.path(`M${n(gx + grx * k)} ${n(gy - gry * 0.86)}Q${n(gx + grx * k - 4)} ${n(gy)} ${n(gx + grx * k)} ${n(gy + gry * 0.86)}`, 'none', L.edge, 0.8, 'opacity="0.5"');
+  p.chitin(45, 62 + bob, 4.2, 4.4, L);
+  p.chitin(55, 58 + bob, 10 * L.thorax, 8 * L.thorax, L);
+
+  const hx = 72 - (L.head - 1) * 7 + lunge, hy = 49 + bob + dip;
+  const hr = 11 * L.head, hh = 10 * L.head;
+  for (const far of [true, false]) {
+    const bx = hx + hr * 0.75, by = hy + hh * (far ? 0.35 : 0.55);
+    p.path(`M${n(bx - 3)} ${n(by - 3)}Q${n(bx + 9 * L.jaw)} ${n(by - 2)} ${n(bx + 7.5 * L.jaw)} ${n(by + 3 + open * 7 * (far ? 0.2 : 1))}Q${n(bx + 3)} ${n(by + 3)} ${n(bx - 3)} ${n(by + 3)}Z`, far ? L.dark : L.edge, L.leg, 1);
+  }
+  const feeler = (far) => {
+    const root = [hx + hr * (far ? 0.35 : 0.55), hy - hh * 0.6];
+    const elbow = [root[0] + 3 + (far ? -5 : 0), root[1] - 15 + feelers * 0.4];
+    const tip = [elbow[0] + 13 + feelers * 0.3, elbow[1] + 5 + feelers];
+    p.line([root, elbow], far ? L.edge : L.leg, 2);
+    p.line([elbow, [elbow[0] + 8, elbow[1] - 1 + feelers * 0.5], tip], far ? L.edge : L.leg, 1.6);
+    p.oval(tip[0], tip[1], 1.5, 1.5, far ? L.edge : L.leg);
+  };
+  feeler(true);
+  p.chitin(hx, hy, hr, hh, L);
+  p.oval(hx + hr * 0.3, hy - hh * 0.12, 4 * L.head, 4.4 * L.head, p.radial([[0, '#55606e'], [0.6, '#12151c'], [1, '#000000']]));
+  p.oval(hx + hr * 0.38, hy - hh * 0.3, 1.4, 1.2, '#ffffff');
+  feeler(false);
+  for (let i = 0; i < 3; i++) leg(i, false);
+  return p.svg();
+}
+
 function queen(action, frame) {
   const L = { light: '#e59a6a', base: '#8f3f1c', dark: '#3f1606', edge: '#240b02', leg: '#35130a', legs: 0.95 };
   const p = painter();
@@ -309,6 +372,12 @@ function sheet() {
   for (const kind of ['beetle', 'spider', 'frostbug']) {
     add(kind, 208, ['idle', 'attack'].flatMap((a) => [0, 1, 2, 3].map((f) => ({ name: `${kind}/${a}/${f}`, svg: () => (kind === 'spider' ? spider(a, f) : beetle(SHELLS[kind], a, f)) }))));
   }
+  // Side views go last so the rows above keep their places.
+  const sides = [];
+  for (const look of Object.keys(LOOKS)) {
+    sides.push([`${look}-side`, [['idle', 4], ['walk', 8], ['give', 4]].flatMap(([action, count]) => Array.from({ length: count }, (_, f) => ({ name: `${look}-side/${action}/${f}`, svg: () => antSide(look, action, f, count) })))]);
+  }
   add('items', 144, Object.keys(ITEMS).map((name) => ({ name: `item/${name}`, svg: () => item(name) })));
+  for (const [name, cells] of sides) add(name, 144, cells);
   return rows;
 }

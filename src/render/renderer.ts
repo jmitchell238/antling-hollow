@@ -3,10 +3,16 @@ import { activeBugs, dugSet, gateMissing } from '../sim/rules';
 import { gateCentre, touchesGate } from '../sim/sim';
 import type { Ant, GameState, Helper } from '../sim/state';
 import { stats } from '../sim/upgrades';
-import { BEDS, BUGS, COLS, GATES, NODES, PANTRY_SPOT, QUEEN_SPOT, ROWS, roomIsOpen, type Point } from '../sim/world';
-import { antCell, bugCell, itemCell, queenCell, type AntAction, type AntLook, type Cell } from './atlas';
+import { BEDS, BUGS, COLS, GATES, GROUND_ROW, NODES, PANTRY_SPOT, QUEEN_SPOT, ROWS, roomIsOpen, type Point } from '../sim/world';
+import { antCell, antSideCell, bugCell, itemCell, queenCell, type AntAction, type AntLook, type Cell } from './atlas';
 import { bugSprite, drawCell, icon } from './sprites';
 import { T, paintTerrain } from './terrain';
+
+/** A side view fills less of its frame than a top view, so it is drawn a little larger. */
+const SIDE_SCALE = 1.25;
+
+/** Height to draw a side view so its feet (86 of 100 in the art) rest on the ground. */
+const sideHeight = (size: number): number => GROUND_ROW * T + 3 - size * 0.36 * T;
 
 interface Pose { action: AntAction; toward?: Point }
 
@@ -45,6 +51,8 @@ export class Renderer {
   private headings = new WeakMap<Ant, number>();
   /** Tiles walked, so feet step with the ground instead of sliding. */
   private walked = new WeakMap<Ant, number>();
+  /** Which way each ant last went along the surface. */
+  private facing = new WeakMap<Ant, 1 | -1>();
   private handling = 0;
   private laying = 0;
 
@@ -158,10 +166,26 @@ export class Renderer {
         action = pose.action;
         frame = Math.floor(time * 10 + seed);
       }
-      frameOf(antCell(look, action, frame), p.x, p.y, size, way);
+      // Up on the surface we look at ants from the side, standing on the ground; below it, from above.
+      if (Math.abs(dx) > 0.001) this.facing.set(a, dx > 0 ? 1 : -1);
+      const face = this.facing.get(a) ?? 1;
+      const jaws = { x: 0, y: 0 };
+      if (a.y < GROUND_ROW) {
+        const big = size * SIDE_SCALE;
+        const y = sideHeight(big);
+        place(p.x, y, big, 0, (w) => {
+          if (face < 0) g.scale(-1, 1);
+          drawCell(g, antSideCell(look, action === 'walk' || action === 'idle' ? action : 'give', frame), -w / 2, -w / 2, w);
+        });
+        jaws.x = p.x + face * big * 0.42 * T;
+        jaws.y = y + big * 0.04 * T;
+      } else {
+        frameOf(antCell(look, action, frame), p.x, p.y, size, way);
+        jaws.x = p.x + Math.cos(way) * size * 0.43 * T;
+        jaws.y = p.y + Math.sin(way) * size * 0.43 * T;
+      }
       // Loads ride in the jaws, out in front.
       const c = a.carry;
-      const jaws = { x: p.x + Math.cos(way) * size * 0.43 * T, y: p.y + Math.sin(way) * size * 0.43 * T };
       if (c.type === 'egg') frameOf(itemCell('egg'), jaws.x, jaws.y, 0.6);
       else if (c.type !== 'none') {
         const item = c.type === 'pebble' ? 'pebble' : c.value / c.units >= 4 ? 'frostberry' : 'berry';
@@ -170,6 +194,7 @@ export class Renderer {
     };
     for (const h of s.helpers) drawAnt(h, h.role, 1.25, helperPose(s, h), h.id, ((h.id % 3) - 1) * 0.26);
     // A soft light on the ground marks the player's ant.
+    if (s.scout.y < GROUND_ROW) me.y = sideHeight(1.55 * SIDE_SCALE);
     g.save();
     g.globalAlpha = 0.55 + Math.sin(time * 3) * 0.1;
     const glow = g.createRadialGradient(me.x, me.y, 0, me.x, me.y, 0.95 * T);

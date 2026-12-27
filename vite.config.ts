@@ -36,8 +36,8 @@ export default defineConfig({
         ],
       },
       workbox: {
-        // The sprite sheet is just over the 2 MB default.
-        maximumFileSizeToCacheInBytes: 3 * 1024 * 1024,
+        // The sprite sheet is over the 2 MB default.
+        maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
         globPatterns: ['**/*.{js,css,html,png,json,webmanifest}'],
         dontCacheBustURLsMatching: /-[A-Za-z0-9_-]{8}\.(?:js|css)$/,
       },

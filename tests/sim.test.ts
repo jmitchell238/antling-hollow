@@ -179,6 +179,11 @@ describe('saving and time away', () => {
     run(s, 10);
     expect(parseSave(serialize(s))).toEqual(s);
   });
+  it('brings an ant saved higher up back onto the surface', () => {
+    const s = newGame(0);
+    Object.assign(s.scout, { x: 5.5, y: 3.4 });
+    expect(parseSave(serialize(s))!.scout.y).toBe(4.5);
+  });
   it('rejects junk', () => {
     for (const text of ['', '{', '{"schema":1}', 'null', '[]', JSON.stringify({ ...newGame(0), food: -5 })]) expect(parseSave(text)).toBeNull();
   });

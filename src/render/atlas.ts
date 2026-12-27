@@ -26,3 +26,9 @@ export const queenCell = (laying: boolean, frame: number): Cell => ({ x: ((layin
 export const bugCell = (kind: BugKind, attacking: boolean, frame: number): Cell =>
   ({ x: ((attacking ? 4 : 0) + (frame % 4)) * BUG, y: BUG_Y + BUG_ROWS.indexOf(kind) * BUG, size: BUG });
 export const itemCell = (item: Item): Cell => ({ x: ITEM_CELLS.indexOf(item) * ITEM, y: ITEM_Y, size: ITEM });
+
+/** Side views, used up on the surface. */
+export type SideAction = 'idle' | 'walk' | 'give';
+export const SIDE_ACTIONS: Record<SideAction, { from: number; count: number }> = { idle: { from: 0, count: 4 }, walk: { from: 4, count: 8 }, give: { from: 12, count: 4 } };
+export const antSideCell = (look: AntLook, action: SideAction, frame: number): Cell =>
+  ({ x: (SIDE_ACTIONS[action].from + (frame % SIDE_ACTIONS[action].count)) * ANT, y: ITEM_Y + ITEM + ANT_LOOKS.indexOf(look) * ANT, size: ANT });

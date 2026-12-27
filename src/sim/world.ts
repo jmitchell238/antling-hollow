@@ -1,7 +1,7 @@
 /** The colony map: one tile grid, data-defined rooms and dirt gates. Positions everywhere are in tile units. */
 export const COLS = 44;
 export const ROWS = 30;
-/** Ants walk the surface on rows 3-4; above that is sky, row 5 is the ground line. */
+/** Ants walk the surface on row 4; above that is sky, row 5 is the ground line. */
 export const GROUND_ROW = 5;
 export const MEADOW_EDGE = 24;
 
@@ -11,7 +11,7 @@ export interface Rect { x: number; y: number; w: number; h: number }
 export type RoomId = 'surface' | 'queen' | 'nursery' | 'pantry' | 'cellar' | 'den' | 'crystal' | 'frostHall' | 'frostTop' | 'iceCave';
 
 export const ROOMS: Record<RoomId, Rect> = {
-  surface: { x: 1, y: 3, w: 22, h: 2 },
+  surface: { x: 1, y: 4, w: 22, h: 1 },
   queen: { x: 8, y: 9, w: 8, h: 4 },
   nursery: { x: 1, y: 9, w: 5, h: 5 },
   pantry: { x: 18, y: 9, w: 5, h: 5 },
@@ -19,7 +19,7 @@ export const ROOMS: Record<RoomId, Rect> = {
   den: { x: 1, y: 15, w: 5, h: 5 },
   crystal: { x: 7, y: 22, w: 10, h: 6 },
   frostHall: { x: 25, y: 21, w: 8, h: 7 },
-  frostTop: { x: 25, y: 3, w: 18, h: 2 },
+  frostTop: { x: 25, y: 4, w: 18, h: 1 },
   iceCave: { x: 35, y: 21, w: 8, h: 7 },
 };
 

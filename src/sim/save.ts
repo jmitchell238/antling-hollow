@@ -20,6 +20,8 @@ export function parseSave(text: string): GameState | null {
     if (!Object.keys(blank.gates).every((id) => num(s.gates?.[id as keyof GameState['gates']]?.work))) return null;
     if (!Object.keys(blank.upgrades).every((id) => num(s.upgrades?.[id as keyof GameState['upgrades']]))) return null;
     if (!Array.isArray(s.bugs) || s.bugs.length !== blank.bugs.length || !s.bugs.every((b) => num(b.courage) && num(b.away))) return null;
+    // Saves from before the surface became one row: bring ants down onto it.
+    for (const p of [s.scout, ...s.helpers, ...s.helpers.flatMap((h) => h.path)]) if (p.y < 4) p.y = 4.5;
     s.nodes = { ...blank.nodes, ...s.nodes };
     return s;
   } catch {
