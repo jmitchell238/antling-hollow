@@ -228,7 +228,7 @@ export class Renderer {
       if (!missing) {
         put(icon('dig'), cx, cy, 1.1);
         if (s.gates[gate.id].work > 0) this.bar(cx, cy + 0.8 * T, s.gates[gate.id].work / gate.work, '#4fae4a');
-      } else if (Math.hypot(s.scout.x - (x + w / 2), s.scout.y - (y + h / 2)) < 5) this.wants(cx, cy, missing);
+      } else if (Math.hypot(s.scout.x - (x + w / 2), s.scout.y - (y + h / 2)) < 5) this.wants(cx, cy, missing, this.cam.y + viewH);
       else put(icon('lock'), cx, cy, 0.9);
     }
 
@@ -303,8 +303,10 @@ export class Renderer {
   }
 
   /** A speech bubble of pictures: what a shut gate is waiting for. */
-  private wants(x: number, y: number, missing: NonNullable<ReturnType<typeof gateMissing>>): void {
+  private wants(x: number, y: number, missing: NonNullable<ReturnType<typeof gateMissing>>, bottom: number): void {
     const g = this.g;
+    // Below the dirt pile, or above it when that would run off the screen.
+    const top = y + 2.7 * T < bottom ? y + 1.3 * T : y - 2.6 * T;
     const items: [HTMLCanvasElement, string][] = [];
     if (missing.helpers) items.push([icon('ant'), `${missing.helpers}`]);
     for (const kind of missing.chased ?? []) items.push([bugSprite(kind as 'beetle'), '']);
@@ -314,7 +316,7 @@ export class Renderer {
     g.strokeStyle = '#3a2418';
     g.lineWidth = 3;
     g.beginPath();
-    g.roundRect(x - w / 2, y + 1.3 * T, w, 1.3 * T, 14);
+    g.roundRect(x - w / 2, top, w, 1.3 * T, 14);
     g.fill();
     g.stroke();
     g.fillStyle = '#3a2418';
@@ -322,8 +324,8 @@ export class Renderer {
     g.textBaseline = 'middle';
     items.forEach(([img, text], i) => {
       const left = x - w / 2 + 0.25 * T + i * 1.5 * T;
-      g.drawImage(img, left, y + 1.45 * T, T, T);
-      g.fillText(text, left + T, y + 1.95 * T);
+      g.drawImage(img, left, top + 0.15 * T, T, T);
+      g.fillText(text, left + T, top + 0.65 * T);
     });
     g.drawImage(icon('lock'), x - 0.45 * T, y - 0.45 * T, 0.9 * T, 0.9 * T);
   }

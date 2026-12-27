@@ -76,6 +76,25 @@ describe('carry, queen and eggs', () => {
     run(s, 0.2);
     expect(s.scout.carry).toMatchObject({ type: 'food', kind: 'seed' });
   });
+  it('keeps all the food while the scout walks from the entrance to the pantry, even past the queen', () => {
+    const s = newGame(0);
+    put(s, { x: 12, y: 9.5 });
+    s.scout.carry = { type: 'food', units: 3, value: 3, kind: 'berry' };
+    for (const goal of [{ x: 13.5, y: 11.5 }, { x: 9.8, y: 10.5 }, { x: 16.5, y: 11.5 }]) {
+      for (const p of findPath(gridFor(s), s.scout, goal)!) {
+        for (let i = 0; i < 60 && Math.hypot(p.x - s.scout.x, p.y - s.scout.y) > 0.2; i++) step(s, { x: (p.x - s.scout.x) * 4, y: (p.y - s.scout.y) * 4 });
+      }
+    }
+    expect(s.queenFed).toBe(0);
+    expect(s.scout.carry).toMatchObject({ units: 3 });
+  });
+  it('feeds the queen when the scout stops beside her', () => {
+    const s = newGame(0);
+    put(s, QUEEN_SPOT);
+    s.scout.carry = { type: 'food', units: 3, value: 3, kind: 'berry' };
+    run(s, 1);
+    expect(s.queenFed).toBe(3);
+  });
   it('turns a fed queen into exactly one egg and one helper', () => {
     const s = newGame(0);
     s.queenFed = 9;

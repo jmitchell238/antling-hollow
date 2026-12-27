@@ -52,8 +52,9 @@ export const GATES: GateDef[] = [
   { id: 'iceCave', rect: { x: 33, y: 24, w: 2, h: 2 }, work: 3000, opens: ['iceCave'], needs: { helpers: 13, dug: ['frost'] }, reward: { food: 100, pebbles: 40 } },
 ];
 
-export const QUEEN_SPOT: Point = { x: 13.5, y: 11.5 };
-export const EGG_SPOTS: Point[] = [{ x: 9.5, y: 12.5 }, { x: 10.5, y: 12.5 }, { x: 9.5, y: 11.5 }];
+/** In the upper left corner of her room, off the way to the pantry. */
+export const QUEEN_SPOT: Point = { x: 9.8, y: 10.2 };
+export const EGG_SPOTS: Point[] = [{ x: 8.5, y: 12.5 }, { x: 9.5, y: 12.5 }, { x: 10.5, y: 12.5 }];
 export const PANTRY_SPOT: Point = { x: 20.5, y: 12.5 };
 export const BEDS: Point[] = [
   { x: 1.5, y: 13.5 }, { x: 3.5, y: 13.5 }, { x: 1.5, y: 11.5 }, { x: 3.5, y: 11.5 },

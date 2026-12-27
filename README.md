@@ -12,6 +12,7 @@ No ads, no purchases, no accounts, no tracking. The colony is saved on the devic
 |--------|----------------|----------|
 | Move | Drag anywhere | WASD or arrows |
 | Everything else | Walk up to it | Walk up to it |
+| Feed the queen | Stop beside her | Stop beside her |
 
 The yellow arrow always points at the next useful thing. Hold the gear button for the grown-up panel (save copy, load, start over).
 

@@ -120,7 +120,7 @@ function scoutActions(s: GameState, dt: number, events: GameEvent[]): void {
     }
     return;
   }
-  if (carry.type !== 'none' && deposit(s, scout, events)) {
+  if (carry.type !== 'none' && deposit(s, scout, events, !scout.moving)) {
     scout.wait = 0.18;
     return;
   }
@@ -156,10 +156,11 @@ function pickUp(s: GameState, ant: Ant, node: NodeDef): boolean {
 }
 
 /** Hand over one unit to the queen or the pantry, whichever the ant is standing at. */
-function deposit(s: GameState, ant: Ant, events: GameEvent[]): boolean {
+function deposit(s: GameState, ant: Ant, events: GameEvent[], mayFeed = true): boolean {
   const c = ant.carry;
   if (c.type !== 'food' && c.type !== 'pebble') return false;
-  const atQueen = c.type === 'food' && near(ant, QUEEN_SPOT, 1.4) && queenHungry(s);
+  // The scout only feeds her by stopping there, so food carried past is never taken.
+  const atQueen = mayFeed && c.type === 'food' && near(ant, QUEEN_SPOT, 1.4) && queenHungry(s);
   const atPantry = near(ant, PANTRY_SPOT, 1.6);
   if (!atQueen && !atPantry) return false;
   const each = Math.ceil(c.value / c.units);
