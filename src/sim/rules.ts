@@ -5,6 +5,8 @@ import { BEDS, BUGS, GATES, type GateDef, type GateId, roomIsOpen } from './worl
 
 export const dugSet = (s: GameState): Set<GateId> => new Set(GATES.filter((g) => s.gates[g.id].dug).map((g) => g.id));
 
+export const allDone = (s: GameState): boolean => GATES.every((g) => s.gates[g.id].dug) && s.bugs.every((b) => b.chased);
+
 export const colonySize = (s: GameState): number => s.helpers.length + s.eggs.length;
 
 export const eggCost = (s: GameState): number => {

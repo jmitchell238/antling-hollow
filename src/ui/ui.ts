@@ -1,0 +1,243 @@
+/** The buttons and panels around the play field: pictures first, big targets. */
+import { isMuted, play, setMuted } from '../platform/audio';
+import { HUB_URL, detectHub } from '../platform/hub';
+import { antSprite, bugSprite, foodSprite, icon, type IconName } from '../render/sprites';
+import type { Report } from '../sim/offline';
+import { parseSave, serialize } from '../sim/save';
+import { buy, reassign } from '../sim/sim';
+import { ROLES, newGame, type GameState, type Role } from '../sim/state';
+import { UPGRADES, UPGRADE_IDS, nextCost, stats, type UpgradeId } from '../sim/upgrades';
+
+declare const __APP_VERSION__: string;
+
+export interface Host {
+  state(): GameState;
+  /** Swap in another game (import or start over) and save it. */
+  replace(s: GameState): void;
+  save(): void;
+}
+
+type Child = Node | string;
+function el<K extends keyof HTMLElementTagNameMap>(tag: K, props: Partial<HTMLElementTagNameMap[K]> = {}, ...children: Child[]): HTMLElementTagNameMap[K] {
+  const node = Object.assign(document.createElement(tag), props);
+  node.append(...children);
+  return node;
+}
+
+function pic(source: HTMLCanvasElement, className = 'pic'): HTMLImageElement {
+  return el('img', { src: source.toDataURL(), className, alt: '', draggable: false });
+}
+
+const UPGRADE_ICON: Record<UpgradeId, () => HTMLCanvasElement> = {
+  carry: () => foodSprite('berry'),
+  speed: () => antSprite('scout', 1),
+  dig: () => icon('dig'),
+  hatch: () => antSprite('nurse', 0),
+  nest: () => icon('helpers'),
+  guard: () => icon('heart'),
+  pantry: () => foodSprite('seed'),
+};
+const ROLE_LABEL: Record<Role, string> = { forager: 'Gather', nurse: 'Eggs', digger: 'Dig', guard: 'Guard' };
+
+export class Ui {
+  private hud: Record<'food' | 'pebbles' | 'helpers', HTMLSpanElement>;
+  private upButton: HTMLButtonElement;
+  private sheet = el('div', { className: 'sheet', hidden: true });
+  private banner = el('div', { className: 'banner', hidden: true });
+  private bannerTimer = 0;
+
+  constructor(private root: HTMLElement, private host: Host) {
+    const chip = (name: IconName): [HTMLElement, HTMLSpanElement] => {
+      const text = el('span');
+      return [el('div', { className: 'chip' }, pic(icon(name)), text), text];
+    };
+    const [foodChip, food] = chip('food');
+    const [pebbleChip, pebbles] = chip('pebble');
+    const [antChip, helpers] = chip('ant');
+    this.hud = { food, pebbles, helpers };
+
+    const top = el('div', { className: 'top' }, foodChip, pebbleChip, antChip, el('div', { className: 'gap' }));
+    if (detectHub()) top.append(this.button('home', 'Back to Arcade Hub', () => {
+      this.host.save();
+      location.href = HUB_URL;
+    }));
+    const sound = this.button(isMuted() ? 'mute' : 'sound', 'Sound on or off', () => {
+      setMuted(!isMuted());
+      sound.replaceChildren(pic(icon(isMuted() ? 'mute' : 'sound')));
+    });
+    top.append(sound, this.holdButton('gear', 'Grown-ups: press and hold', () => this.grownUps()));
+
+    this.upButton = this.button('up', 'Upgrades', () => this.upgrades());
+    const bottom = el('div', { className: 'bottom' }, this.button('helpers', 'Helpers', () => this.helpers()), this.upButton);
+    root.append(top, bottom, this.banner, this.sheet);
+  }
+
+  /** True while a panel is up: the colony waits. */
+  get paused(): boolean {
+    return !this.sheet.hidden;
+  }
+
+  refresh(): void {
+    const s = this.host.state();
+    const st = stats(s.upgrades);
+    const set = (node: HTMLElement, text: string): void => {
+      if (node.textContent !== text) node.textContent = text;
+    };
+    set(this.hud.food, `${Math.floor(s.food)}/${st.pantryMax}`);
+    set(this.hud.pebbles, `${s.pebbles}`);
+    set(this.hud.helpers, `${s.helpers.length}/${st.maxHelpers}`);
+    this.upButton.classList.toggle('ready', UPGRADE_IDS.some((id) => {
+      const c = nextCost(s.upgrades, id);
+      return !!c && s.food >= c.food && s.pebbles >= c.pebbles;
+    }));
+  }
+
+  cheer(pictures: HTMLCanvasElement[], text: string): void {
+    this.banner.replaceChildren(...pictures.map((p) => pic(p, 'big')), el('b', {}, text));
+    this.banner.hidden = false;
+    clearTimeout(this.bannerTimer);
+    this.bannerTimer = window.setTimeout(() => (this.banner.hidden = true), 3000);
+  }
+
+  welcomeBack(report: Report): void {
+    const row = (name: IconName, n: number): Child => el('div', { className: 'row' }, pic(icon(name), 'big'), el('b', {}, `+${n}`));
+    const rows: Child[] = [];
+    if (report.food) rows.push(row('food', report.food));
+    if (report.pebbles) rows.push(row('pebble', report.pebbles));
+    if (report.hatched) rows.push(row('ant', report.hatched));
+    if (report.dug.length) rows.push(row('dig', report.dug.length));
+    if (rows.length) this.open('Your helpers kept busy!', ...rows);
+  }
+
+  private button(name: IconName, label: string, action: () => void): HTMLButtonElement {
+    const b = el('button', { className: 'round', title: label, ariaLabel: label }, pic(icon(name)));
+    b.addEventListener('click', action);
+    return b;
+  }
+
+  /** Needs a long press, so little fingers do not wander into the settings. */
+  private holdButton(name: IconName, label: string, action: () => void): HTMLButtonElement {
+    const b = el('button', { className: 'round small', title: label, ariaLabel: label }, pic(icon(name)));
+    let timer = 0;
+    const cancel = (): void => {
+      clearTimeout(timer);
+      b.classList.remove('holding');
+    };
+    b.addEventListener('pointerdown', () => {
+      b.classList.add('holding');
+      timer = window.setTimeout(() => {
+        cancel();
+        action();
+      }, 1500);
+    });
+    for (const e of ['pointerup', 'pointerleave', 'pointercancel']) b.addEventListener(e, cancel);
+    return b;
+  }
+
+  private open(title: string, ...body: Child[]): void {
+    const close = el('button', { className: 'go', ariaLabel: 'Keep playing' }, '▶');
+    close.addEventListener('click', () => this.close());
+    this.sheet.replaceChildren(el('div', { className: 'card' }, el('h2', {}, title), ...body, close));
+    this.sheet.hidden = false;
+  }
+
+  close(): void {
+    this.sheet.hidden = true;
+  }
+
+  private upgrades(): void {
+    const s = this.host.state();
+    const tiles = UPGRADE_IDS.map((id) => {
+      const cost = nextCost(s.upgrades, id);
+      const stars = el('div', { className: 'stars' }, '★'.repeat(s.upgrades[id]) + '☆'.repeat(UPGRADES[id].costs.length - s.upgrades[id]));
+      const price = el('div', { className: 'price' });
+      if (!cost) price.append('✔');
+      else {
+        price.append(pic(icon('food')), `${cost.food}`);
+        if (cost.pebbles) price.append(pic(icon('pebble')), `${cost.pebbles}`);
+      }
+      const ok = !!cost && s.food >= cost.food && s.pebbles >= cost.pebbles;
+      const b = el('button', { className: `tile${ok ? ' ready' : ''}`, ariaLabel: UPGRADES[id].name },
+        pic(UPGRADE_ICON[id](), 'big'), el('span', {}, UPGRADES[id].name), stars, price);
+      b.addEventListener('click', () => {
+        if (!buy(this.host.state(), id)) return play('no');
+        play('buy');
+        this.host.save();
+        this.upgrades();
+      });
+      return b;
+    });
+    const have = el('div', { className: 'row' }, pic(icon('food')), el('b', {}, `${Math.floor(s.food)}`), pic(icon('pebble')), el('b', {}, `${s.pebbles}`));
+    this.open('Make the colony better', have, el('div', { className: 'grid' }, ...tiles));
+  }
+
+  private helpers(): void {
+    const s = this.host.state();
+    if (!s.helpers.length) return this.open('No helpers yet', el('div', { className: 'row' }, pic(foodSprite('berry'), 'big'), '➜', pic(antSprite('nurse', 0), 'big')));
+    const rows = ROLES.map((role) => {
+      const count = s.helpers.filter((h) => h.role === role).length;
+      const move = (from: Role | undefined, to: Role | undefined, sign: string): HTMLButtonElement => {
+        const b = el('button', { className: 'step', ariaLabel: `${sign} ${ROLE_LABEL[role]}`, disabled: !from || !to }, sign);
+        b.addEventListener('click', () => {
+          if (from && to && reassign(this.host.state(), from, to)) {
+            play('deposit');
+            this.host.save();
+          }
+          this.helpers();
+        });
+        return b;
+      };
+      // Plus takes from the busiest other job; minus hands to gathering (or eggs).
+      const busiest = ROLES.filter((r) => r !== role)
+        .map((r) => [r, s.helpers.filter((h) => h.role === r).length] as const)
+        .sort((a, b) => b[1] - a[1])[0]!;
+      const spare: Role = role === 'forager' ? 'nurse' : 'forager';
+      return el('div', { className: 'row' },
+        pic(antSprite(role, 0), 'big'), el('span', { className: 'name' }, ROLE_LABEL[role]),
+        move(count ? role : undefined, spare, '−'), el('b', {}, `${count}`), move(busiest[1] ? busiest[0] : undefined, role, '+'));
+    });
+    this.open('Who does what?', ...rows);
+  }
+
+  private grownUps(): void {
+    const s = this.host.state();
+    const box = el('textarea', { rows: 4, placeholder: 'Paste a saved colony here, then press Load' });
+    const note = el('p', { className: 'note' });
+    const copy = el('button', { className: 'plain' }, 'Copy save');
+    copy.addEventListener('click', () => {
+      box.value = serialize(s);
+      box.select();
+      void navigator.clipboard?.writeText(box.value).then(() => (note.textContent = 'Copied.'), () => (note.textContent = 'Select the text and copy it.'));
+    });
+    const load = el('button', { className: 'plain' }, 'Load');
+    load.addEventListener('click', () => {
+      const next = parseSave(box.value.trim());
+      if (!next) return void (note.textContent = 'That is not a saved colony. Nothing changed.');
+      next.savedAt = Date.now();
+      this.host.replace(next);
+      this.close();
+    });
+    let armed = false;
+    const reset = el('button', { className: 'plain danger' }, 'Start over');
+    reset.addEventListener('click', () => {
+      if (!armed) {
+        armed = true;
+        reset.textContent = 'Press again to erase this colony';
+        return;
+      }
+      this.host.replace(newGame());
+      this.close();
+    });
+    this.open('For grown-ups',
+      el('p', { className: 'note' }, 'Drag anywhere (or WASD / arrows) to move. Food goes to the queen for eggs, or to the pantry to spend. Eggs go to the leaf beds. The yellow arrow always shows the next thing to do.'),
+      el('p', { className: 'note' }, 'No ads, purchases, accounts or tracking. The colony is saved on this device only.'),
+      box, el('div', { className: 'row' }, copy, load, reset), note,
+      el('p', { className: 'note' }, `Version ${__APP_VERSION__}`));
+  }
+
+  party(): void {
+    this.open('Your colony is huge and happy!', el('div', { className: 'row' },
+      pic(antSprite('scout', 0), 'big'), pic(bugSprite('beetle'), 'big'), pic(bugSprite('spider'), 'big'), pic(bugSprite('frostbug'), 'big')),
+    el('p', { className: 'note' }, 'You explored everywhere. Keep playing as long as you like.'));
+  }
+}

@@ -1,0 +1,129 @@
+import './style.css';
+import { play, unlockAudio } from './platform/audio';
+import { Input } from './platform/input';
+import { loadGame, saveGame } from './platform/store';
+import { startUpdates } from './platform/update';
+import { Renderer } from './render/renderer';
+import { antSprite, bugSprite, icon } from './render/sprites';
+import { applyOffline } from './sim/offline';
+import { allDone } from './sim/rules';
+import { STEP, step, type GameEvent } from './sim/sim';
+import { newGame, type GameState } from './sim/state';
+import { GATES, type GateId } from './sim/world';
+import { Ui } from './ui/ui';
+
+async function start(): Promise<void> {
+  const canvas = document.querySelector<HTMLCanvasElement>('#field')!;
+  const renderer = new Renderer(canvas);
+  const input = new Input(canvas);
+
+  let state: GameState = (await loadGame()) ?? newGame();
+  const save = (): Promise<void> => saveGame(state);
+  const ui = new Ui(document.querySelector<HTMLElement>('#ui')!, {
+    state: () => state,
+    replace: (next) => {
+      state = next;
+      void save();
+    },
+    save: () => void save(),
+  });
+
+  /** Pay out the time away once, then write it down straight away. */
+  function comeBack(): void {
+    const report = applyOffline(state, Date.now());
+    if (report) ui.welcomeBack(report);
+    void save();
+  }
+  comeBack();
+
+  const GATE_CHEER: Record<GateId, string> = {
+    cellar: 'A new room!', den: 'A new room!', crystal: 'Crystal cave!', frost: 'A new world: Frost Burrow!', iceCave: 'The ice cave!',
+  };
+
+  function react(events: GameEvent[]): void {
+    for (const e of events) {
+      // Only the scout's own doings make noise; a busy colony would not stop chattering otherwise.
+      const mine = Math.hypot(e.at.x - state.scout.x, e.at.y - state.scout.y) < 3;
+      if (e.type === 'pickup' && mine) play('pickup');
+      else if (e.type === 'deposit') {
+        if (mine) play('deposit');
+        renderer.burst(e.at, '#ffd23c', 4);
+      } else if (e.type === 'egg') {
+        play('egg');
+        renderer.burst(e.at, '#fff', 10);
+      } else if (e.type === 'hatch') {
+        play('hatch');
+        renderer.burst(e.at, '#ffb347', 14);
+        const newest = state.helpers[state.helpers.length - 1];
+        if (newest) ui.cheer([antSprite(newest.role, 0)], 'A new helper!');
+      } else if (e.type === 'dug') {
+        play('dug');
+        renderer.burst(e.at, '#c98d52', 24);
+        ui.cheer([icon('dig')], GATE_CHEER[e.gate as GateId]);
+      } else if (e.type === 'hit') {
+        play('hit');
+        renderer.burst(e.at, '#ef4d63', 6);
+      } else if (e.type === 'retreat') ui.cheer([icon('heart')], 'Home for a rest!');
+      else if (e.type === 'chased') {
+        play('chased');
+        renderer.burst(e.at, '#8fe36b', 24);
+        ui.cheer([bugSprite(e.bug), icon('food')], `It ran off! +${e.food}`);
+      }
+      if ((e.type === 'dug' || e.type === 'chased') && finished()) ui.party();
+    }
+  }
+  let celebrated = allDone(state);
+  /** True once, the moment the last thing is done. */
+  function finished(): boolean {
+    if (celebrated || !allDone(state)) return false;
+    celebrated = true;
+    return true;
+  }
+
+  let last = performance.now();
+  let owed = 0;
+  let digNoise = 0;
+  function frame(now: number): void {
+    const dt = Math.min(0.25, (now - last) / 1000);
+    last = now;
+    if (!ui.paused && !document.hidden) {
+      owed += dt;
+      while (owed >= STEP) {
+        const work = GATES.reduce((n, g) => n + state.gates[g.id].work, 0);
+        react(step(state, input.vector()));
+        owed -= STEP;
+        digNoise += GATES.reduce((n, g) => n + state.gates[g.id].work, 0) - work;
+      }
+      if (digNoise > 2) {
+        digNoise = 0;
+        play('dig', 0.3);
+      }
+    } else owed = 0;
+    renderer.draw(state, ui.paused ? 1 : owed / STEP, dt, ui.paused ? null : input.stick);
+    ui.refresh();
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+
+  setInterval(() => {
+    if (!document.hidden) void save();
+  }, 5000);
+  document.addEventListener('visibilitychange', () => {
+    input.release(true);
+    if (document.hidden) void save();
+    else {
+      last = performance.now();
+      comeBack();
+    }
+  });
+  window.addEventListener('pagehide', () => void save());
+  // Rotating an iPad can report the old size first; watching the canvas itself catches the real one.
+  new ResizeObserver(() => renderer.resize()).observe(canvas);
+  window.addEventListener('pointerdown', unlockAudio, { capture: true });
+  window.addEventListener('keydown', unlockAudio);
+  window.addEventListener('contextmenu', (e) => e.preventDefault());
+  startUpdates(save);
+
+  if (import.meta.env.DEV) Object.assign(window, { __colony: () => state });
+}
+void start();

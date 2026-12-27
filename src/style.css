@@ -1,0 +1,48 @@
+html, body { margin: 0; height: 100%; overflow: hidden; background: #4a2c17; font-family: ui-rounded, system-ui, sans-serif; color: #3a2418; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; overscroll-behavior: none; }
+#field { position: fixed; inset: 0; width: 100%; height: 100%; touch-action: none; }
+#ui > * { position: fixed; }
+button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulation; }
+.pic { width: 30px; height: 30px; vertical-align: middle; pointer-events: none; }
+.big { width: 64px; height: 64px; pointer-events: none; }
+.top { top: calc(8px + env(safe-area-inset-top)); left: 8px; right: 8px; display: flex; gap: 6px; align-items: center; pointer-events: none; flex-wrap: wrap; }
+.top > * { pointer-events: auto; }
+.gap { flex: 1; pointer-events: none !important; }
+.chip { display: flex; align-items: center; gap: 4px; background: #fff8e8; border: 3px solid #3a2418; border-radius: 999px; padding: 4px 12px 4px 6px; font-weight: 800; font-size: 18px; }
+.bottom { left: 14px; right: 14px; bottom: calc(14px + env(safe-area-inset-bottom)); display: flex; justify-content: space-between; pointer-events: none; }
+.round { width: 76px; height: 76px; border-radius: 50%; background: #fff8e8; border: 4px solid #3a2418; display: grid; place-items: center; padding: 0; box-shadow: 0 4px 0 rgba(0,0,0,0.25); pointer-events: auto; }
+.round .pic { width: 52px; height: 52px; }
+.top .round { width: 52px; height: 52px; border-width: 3px; }
+.top .round .pic { width: 34px; height: 34px; }
+.holding { background: #ffd23c; transition: background 1.5s linear; }
+.ready { background: #ffe680 !important; animation: pulse 1s ease-in-out infinite alternate; }
+@keyframes pulse { to { transform: scale(1.06); } }
+.banner { top: 18%; left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; background: #fff8e8; border: 4px solid #3a2418; border-radius: 22px; padding: 8px 22px; font-size: 22px; text-align: center; pointer-events: none; max-width: 80vw; }
+.sheet { inset: 0; background: rgba(40,22,10,0.6); display: grid; place-items: center; padding: 12px; }
+.sheet[hidden], .banner[hidden] { display: none; }
+.card { background: #fff8e8; border: 4px solid #3a2418; border-radius: 26px; padding: 14px 16px; width: min(560px, 100%); max-height: 100%; overflow: auto; box-sizing: border-box; text-align: center; touch-action: pan-y; }
+.card h2 { margin: 4px 0 10px; font-size: 24px; }
+.row { display: flex; align-items: center; justify-content: center; gap: 10px; margin: 8px 0; font-size: 24px; flex-wrap: wrap; }
+.name { width: 72px; text-align: left; font-size: 18px; }
+.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; }
+.tile { display: flex; flex-direction: column; align-items: center; gap: 2px; background: #fff; border: 3px solid #3a2418; border-radius: 18px; padding: 8px; font-weight: 700; }
+.stars { color: #d8900f; letter-spacing: 1px; }
+.price { display: flex; align-items: center; gap: 3px; }
+.price .pic { width: 22px; height: 22px; }
+.step { width: 60px; height: 60px; border-radius: 16px; border: 3px solid #3a2418; background: #ffd9a0; font-size: 30px; font-weight: 900; }
+.step:disabled { opacity: 0.35; }
+.go { position: sticky; bottom: 0; margin-top: 12px; width: 140px; height: 64px; font-size: 30px; border-radius: 999px; border: 4px solid #3a2418; background: #8fe36b; }
+.plain { padding: 10px 16px; border-radius: 12px; border: 3px solid #3a2418; background: #fff; font-size: 16px; }
+.danger { background: #ffd2d2; }
+textarea { width: 100%; box-sizing: border-box; font-size: 12px; -webkit-user-select: text; user-select: text; }
+.note { font-size: 15px; margin: 6px 0; }
+/* Short laptop windows and landscape phones: smaller tiles so a panel fits without scrolling. */
+@media (max-height: 700px) {
+  .card { width: min(700px, 100%); padding: 8px 12px; }
+  .card h2 { font-size: 20px; margin: 2px 0; }
+  .card .big { width: 40px; height: 40px; }
+  .card .row { margin: 3px 0; }
+  .grid { grid-template-columns: repeat(4, 1fr); gap: 6px; }
+  .tile { padding: 4px; font-size: 14px; }
+  .step { width: 48px; height: 44px; font-size: 24px; }
+  .go { height: 48px; margin-top: 6px; font-size: 24px; }
+}

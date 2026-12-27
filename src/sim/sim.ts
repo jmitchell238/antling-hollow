@@ -124,7 +124,9 @@ function scoutActions(s: GameState, dt: number, events: GameEvent[]): void {
     scout.wait = 0.18;
     return;
   }
-  if (carry.type === 'none') {
+  // With a full pantry and a queen who is not hungry there is nowhere to put food: an egg comes first.
+  const stuck = carry.type === 'food' && !queenHungry(s) && s.food >= stats(s.upgrades).pantryMax;
+  if (carry.type === 'none' || stuck) {
     const egg = s.eggs.find((e) => e.where === 'floor' && near(scout, e, 0.9));
     if (egg) {
       takeEgg(s, scout, egg, events);

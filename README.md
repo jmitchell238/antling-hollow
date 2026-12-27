@@ -1,0 +1,36 @@
+# Antling Hollow
+
+A friendly, ad-free ant colony game. Gather food, feed the queen, carry her eggs to the nursery, hatch helpers, dig open new rooms and shoo off a few bugs on the way to the frost burrow.
+
+Play at https://jmitchell238.github.io/antling-hollow/
+
+No ads, no purchases, no accounts, no tracking. The colony is saved on the device only.
+
+## Controls
+
+| Action | Touch or mouse | Keyboard |
+|--------|----------------|----------|
+| Move | Drag anywhere | WASD or arrows |
+| Everything else | Walk up to it | Walk up to it |
+
+The yellow arrow always points at the next useful thing. Hold the gear button for the grown-up panel (save copy, load, start over).
+
+## Development
+
+```text
+npm install
+npm run dev     # http://localhost:5173/antling-hollow/
+npm test
+npm run build
+```
+
+- `src/sim/` is the whole game with no drawing in it: map, rules, helpers, saving, time away.
+- `src/render/` draws it. All art is code (`sprites.ts`, `terrain.ts`).
+- `src/platform/` is input, sound, storage, updates. `src/ui/` is the buttons and panels.
+- `tools/art.ts` draws the app icon and Arcade Hub cover from the game's sprites.
+
+Pushing to `main` tests, builds and deploys to GitHub Pages. Bump `public/js/config.js` on every release. Work is tracked with beads (`bd ready`).
+
+## License
+
+All rights reserved. See [LICENSE](LICENSE).

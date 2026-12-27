@@ -84,6 +84,17 @@ describe('carry, queen and eggs', () => {
     expect(s.helpers).toHaveLength(1);
     expect(s.eggs).toHaveLength(0);
   });
+  it('lets the scout set food down for an egg when the food has nowhere to go', () => {
+    const s = newGame(0);
+    s.food = 150;
+    s.queenFed = 9;
+    run(s, 0.2);
+    s.eggs.push({ ...s.eggs[0]!, id: 99, x: 10.5 });
+    s.scout.carry = { type: 'food', units: 3, value: 3 };
+    put(s, s.eggs[0]!);
+    run(s, 0.2);
+    expect(s.scout.carry.type).toBe('egg');
+  });
   it('stops laying at the nest limit', () => {
     const s = newGame(0);
     for (let i = 0; i < 4; i++) addHelper(s, 'forager');
