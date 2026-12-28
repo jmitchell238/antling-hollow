@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { guide } from '../src/sim/guide';
 import { OFFLINE_CAP_SECONDS, applyOffline } from '../src/sim/offline';
 import { findPath } from '../src/sim/path';
-import { MAX_HELPERS, buildGrid, landFor } from '../src/sim/lands';
+import { FLOWER_SPOT, HOLE_HOME, fireflyAt, holeFar } from '../src/sim/extras';
+import { FEATURES, MAX_HELPERS, buildGrid, has, landFor } from '../src/sim/lands';
 import { allDone, colonySize, gateMissing, landOf } from '../src/sim/rules';
 import { parseSave, serialize } from '../src/sim/save';
 import { STEP, buy, digSpot, gridFor, reassign, step, travel, type GameEvent } from '../src/sim/sim';
@@ -34,6 +35,12 @@ function autoplay(s: GameState, seconds: number, until: () => boolean): number {
       const gate = landOf(s).gates.find((g) => goal.x === g.rect.x + g.rect.w / 2 && goal.y === g.rect.y + g.rect.h / 2);
       const stand = gate ? digSpot(s, gate)! : goal;
       path = findPath(gridFor(s), s.scout, stand) ?? [];
+    }
+    // Popped out somewhere else (a worm hole): think again from here.
+    if (path.length && Math.hypot(path[0]!.x - s.scout.x, path[0]!.y - s.scout.y) > 2) {
+      target = '';
+      path = [];
+      continue;
     }
     while (path.length && Math.hypot(path[0]!.x - s.scout.x, path[0]!.y - s.scout.y) < 0.2) path.shift();
     const next = path[0];
@@ -299,14 +306,24 @@ describe('endless lands', () => {
     expect(landFor(7)).toBe(landFor(7));
     expect(landFor(13).name).not.toBe(landFor(7).name);
   });
-  it('only lets the colony move on from a finished land, keeping everything it earned', () => {
+  it('only lets the colony move on from a finished land, and starts a new one there', () => {
     expect(travel(newGame(0))).toBe(false);
     const s = veteran();
     expect(travel(s)).toBe(true);
-    expect(s).toMatchObject({ land: 1, food: 500, pebbles: 100 });
-    expect(s.helpers).toHaveLength(19);
-    expect(s.upgrades.carry).toBe(4);
+    expect(s).toMatchObject({ land: 1, food: 0, pebbles: 0, queenFed: 0, helpers: [], eggs: [] });
+    expect(s.upgrades).toEqual(noLevels());
     expect(allDone(s)).toBe(false);
+    expect(parseSave(serialize(s))).toEqual(s);
+  });
+  it('keeps a colony that was saved on an older version of a later map', () => {
+    const old = JSON.parse(serialize(veteran()));
+    Object.assign(old, { land: 2, gates: { r1: { work: 5, dug: true } }, bugs: [] });
+    delete old.layout;
+    delete old.extras;
+    const s = parseSave(JSON.stringify(old))!;
+    expect(s).toMatchObject({ land: 2, food: 500 });
+    expect(s.helpers).toHaveLength(19);
+    expect(Object.keys(s.gates)).toEqual(landFor(2).gates.map((g) => g.id));
   });
   it('keeps a saved colony from before there were lands, finished and ready to go', () => {
     const old = JSON.parse(serialize(veteran()));
@@ -328,24 +345,73 @@ describe('endless lands', () => {
     expect(stats(u).hatchSeconds).toBeGreaterThanOrEqual(2);
     expect(stats(u).speed).toBeLessThan(7);
   });
-  it('can finish several lands in a row, each taking real time', () => {
+  it('can finish land after land from a brand new colony, following the arrow', () => {
     const s = veteran();
     const times: string[] = [];
-    // Cheapest first, and a bigger pantry whenever something will not fit in it.
-    const shop = (): void => {
-      for (const id of ['nest', 'dig', 'pantry', ...UPGRADE_IDS] as const) buy(s, id);
-    };
     for (let n = 1; n <= 15; n++) {
       expect(travel(s)).toBe(true);
       const start = s.time;
       let tick = 0;
-      const done = autoplay(s, 4 * 3600, () => {
-        if (tick++ % 30 === 0) shop();
+      const done = autoplay(s, 5 * 3600, () => {
+        // Cheapest worry first: room for more helpers, then everything else it can afford.
+        if (tick++ % 30 === 0) for (const id of ['nest', 'pantry', ...UPGRADE_IDS] as const) buy(s, id);
         return allDone(s);
       });
-      expect(done, `land ${n}: ${landOf(s).gates.filter((g) => !s.gates[g.id]!.dug).map((g) => g.id + ' ' + JSON.stringify(gateMissing(s, g)))}`).toBeLessThan(Infinity);
+      expect(done, `land ${n}: h${s.helpers.length} ${landOf(s).gates.filter((g) => !s.gates[g.id]!.dug).map((g) => g.id + ' ' + JSON.stringify(gateMissing(s, g)))}`).toBeLessThan(Infinity);
       times.push(`${n}: ${((done - start) / 60).toFixed(1)}m h${s.helpers.length}`);
+      for (const b of s.bugs) b.chased = true;
     }
-    console.log(times.join(', '), JSON.stringify(s.upgrades));
+    console.log(times.join(', '));
   }, 600_000);
+});
+
+describe('the new thing in each land', () => {
+  const at = (land: number): GameState => ({ ...newGame(0), ...freshLand(land) });
+  it('adds one a land and keeps the ones before', () => {
+    expect(FEATURES.map((f) => has(0, f.id))).not.toContain(true);
+    FEATURES.forEach((f, i) => {
+      expect(has(i, f.id)).toBe(false);
+      expect(has(i + 1, f.id)).toBe(true);
+    });
+  });
+  it('has honeydew from aphids', () => {
+    const s = at(1);
+    put(s, landFor(1).nodes.find((n) => n.id === 'aphids')!.at);
+    run(s, 0.2);
+    expect(s.scout.carry).toMatchObject({ kind: 'honey', value: 4 });
+  });
+  it('opens a chest the scout walks into, and brings another later', () => {
+    const s = at(2);
+    run(s, 25);
+    put(s, s.extras.chest!);
+    expect(run(s, 0.2).map((e) => e.type)).toContain('treasure');
+    expect(s.pebbles).toBeGreaterThan(0);
+    expect(s.extras.chest).toBeNull();
+  });
+  it('speeds the scout up at the flower', () => {
+    const s = at(3);
+    put(s, FLOWER_SPOT);
+    run(s, 0.2);
+    expect(s.extras.boost).toBeGreaterThan(20);
+  });
+  it('jumps through a worm hole once, not back and forth', () => {
+    const s = at(4);
+    put(s, HOLE_HOME);
+    const events = run(s, 2);
+    expect(events.filter((e) => e.type === 'warp')).toHaveLength(1);
+    expect(s.scout).toMatchObject(holeFar(landFor(4), new Set()));
+  });
+  it('has a ladybug that follows and finds snacks', () => {
+    const s = at(5);
+    put(s, { x: 20.5, y: 10.5 });
+    run(s, 13);
+    expect(Math.hypot(s.extras.buddy.x - 20.5, s.extras.buddy.y - 10.5)).toBeLessThan(1.3);
+    expect(s.food).toBe(3);
+  });
+  it('gives stones for catching a firefly', () => {
+    const s = at(6);
+    put(s, fireflyAt(0, STEP));
+    run(s, 0.1);
+    expect(s.pebbles).toBe(3);
+  });
 });

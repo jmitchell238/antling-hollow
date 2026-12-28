@@ -1,5 +1,5 @@
 /** Creatures and food come from the sprite sheet; the interface icons are small drawings made here. */
-import type { BugKind, FoodKind } from '../sim/lands';
+import type { BugKind, FeatureId, FoodKind } from '../sim/lands';
 import { antCell, bugCell, itemCell, queenCell, type AntAction, type AntLook, type Cell } from './atlas';
 
 const INK = '#3a2418';
@@ -69,7 +69,7 @@ export const antSprite = (look: AntLook, action: AntAction = 'idle', frame = 0):
   cut(`ant:${look}:${action}:${frame}`, antCell(look, action, frame));
 export const queenSprite = (): HTMLCanvasElement => cut('queen', queenCell(false, 0));
 export const eggSprite = (): HTMLCanvasElement => cut('egg', itemCell('egg'));
-export const foodSprite = (kind: FoodKind): HTMLCanvasElement => cut(`food:${kind}`, itemCell(kind));
+export const foodSprite = (kind: FoodKind): HTMLCanvasElement => (kind === 'honey' ? honey() : cut(`food:${kind}`, itemCell(kind)));
 export const bugSprite = (kind: BugKind): HTMLCanvasElement => cut(`bug:${kind}`, bugCell(kind, false, 0));
 
 export type IconName = 'food' | 'pebble' | 'ant' | 'up' | 'helpers' | 'sound' | 'mute' | 'home' | 'gear' | 'heart' | 'lock' | 'dig' | 'land';
@@ -150,4 +150,87 @@ export function icon(name: IconName): HTMLCanvasElement {
       g.stroke();
     }
   });
+}
+
+/* ---- the new things of later lands ------------------------------------- */
+
+/** A rounded, lit ball: light from the top left, like the rest of the art. */
+function ball(g: CanvasRenderingContext2D, x: number, y: number, rx: number, ry: number, light: string, dark: string, turn = 0): void {
+  const shade = g.createRadialGradient(x - rx * 0.35, y - ry * 0.4, 1, x, y, Math.max(rx, ry) * 1.1);
+  shade.addColorStop(0, light);
+  shade.addColorStop(1, dark);
+  g.beginPath();
+  g.ellipse(x, y, rx, ry, turn, 0, Math.PI * 2);
+  g.fillStyle = shade;
+  g.fill();
+  g.stroke();
+}
+
+const honey = (): HTMLCanvasElement => sprite('honey', (g) => {
+  for (const [x, y, r] of [[38, 62, 22], [66, 58, 19], [53, 34, 17]] as const) {
+    ball(g, x, y, r, r, '#fff3b0', '#e89a12');
+    oval(g, x - r * 0.35, y - r * 0.4, r * 0.22, r * 0.16, 'rgba(255,255,255,0.9)', false);
+  }
+});
+
+export const aphidSprite = (): HTMLCanvasElement => sprite('aphids', (g) => {
+  ball(g, 50, 80, 46, 14, '#9be06a', '#3f8a2b', -0.06);
+  for (const [x, y, r] of [[28, 62, 15], [72, 60, 16], [50, 42, 18]] as const) {
+    for (const side of [-1, 1]) line(g, [x + side * 4, y + r * 0.5, x + side * r, y + r * 1.25], INK, 3);
+    ball(g, x, y, r, r * 0.82, '#e4ffb8', '#69b52e');
+    ball(g, x + r * 0.9, y - r * 0.25, r * 0.45, r * 0.42, '#d2f79c', '#4f9a22');
+    oval(g, x + r * 1.05, y - r * 0.38, 2.6, 2.6, INK, false);
+  }
+}, 160);
+
+export function featureSprite(id: FeatureId): HTMLCanvasElement {
+  if (id === 'aphids') return aphidSprite();
+  return sprite(`feature:${id}`, (g) => {
+    if (id === 'chest') {
+      ball(g, 50, 46, 38, 24, '#d99a52', '#8a5324');
+      g.fillStyle = '#9c612c';
+      g.fillRect(12, 48, 76, 38);
+      g.strokeRect(12, 48, 76, 38);
+      for (const x of [24, 70]) {
+        g.fillStyle = '#ffd23c';
+        g.fillRect(x, 28, 8, 58);
+        g.strokeRect(x, 28, 8, 58);
+      }
+      ball(g, 50, 54, 9, 11, '#fff2a8', '#d99a12');
+    } else if (id === 'flower') {
+      line(g, [50, 96, 50, 52], '#3f8a2b', 9);
+      ball(g, 34, 80, 17, 8, '#9be06a', '#3f8a2b', -0.5);
+      for (let i = 0; i < 7; i++) {
+        const a = (i * Math.PI * 2) / 7;
+        ball(g, 50 + 23 * Math.cos(a), 36 + 23 * Math.sin(a), 18, 12, '#ffd0e6', '#e0468c', a);
+      }
+      ball(g, 50, 36, 14, 14, '#fff3a0', '#f0a514');
+    } else if (id === 'holes') {
+      ball(g, 50, 54, 46, 40, '#c99462', '#6b4222');
+      ball(g, 50, 56, 32, 27, '#3a2418', '#0d0603');
+      for (const r of [20, 10]) {
+        g.strokeStyle = 'rgba(190,150,255,0.8)';
+        g.beginPath();
+        g.arc(50, 56, r, r / 6, r / 6 + 4.2);
+        g.stroke();
+        g.strokeStyle = INK;
+      }
+    } else if (id === 'ladybug') {
+      for (const side of [-1, 1]) for (const at of [34, 52, 70]) line(g, [50 + side * 24, at, 50 + side * 46, at + 8], INK, 5);
+      ball(g, 50, 26, 19, 16, '#5a5a66', '#14141c');
+      for (const side of [-1, 1]) oval(g, 50 + side * 9, 20, 4.5, 4.5, '#fff', false);
+      ball(g, 50, 58, 35, 34, '#ff7a63', '#c01f1f');
+      line(g, [50, 26, 50, 90]);
+      for (const [x, y] of [[33, 46], [67, 46], [30, 70], [70, 70], [42, 80], [60, 58]] as const) oval(g, x, y, 6.5, 6.5, INK, false);
+    } else {
+      const glow = g.createRadialGradient(50, 62, 4, 50, 62, 44);
+      glow.addColorStop(0, 'rgba(240,255,130,0.95)');
+      glow.addColorStop(1, 'rgba(240,255,130,0)');
+      g.fillStyle = glow;
+      g.fillRect(0, 0, 100, 100);
+      for (const side of [-1, 1]) ball(g, 50 + side * 18, 34, 18, 9, 'rgba(255,255,255,0.95)', 'rgba(180,210,255,0.6)', side * 0.6);
+      ball(g, 50, 62, 13, 17, '#fffbb0', '#c9d61c');
+      ball(g, 50, 40, 11, 11, '#6a5a48', '#2a1c10');
+    }
+  }, 160);
 }

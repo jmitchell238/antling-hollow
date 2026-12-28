@@ -4,9 +4,9 @@ import { Input } from './platform/input';
 import { loadGame, saveGame } from './platform/store';
 import { startUpdates } from './platform/update';
 import { Renderer } from './render/renderer';
-import { antSprite, bugSprite, icon, loadSheet } from './render/sprites';
+import { antSprite, bugSprite, featureSprite, icon, loadSheet } from './render/sprites';
 import { applyOffline } from './sim/offline';
-import { allDone, landOf } from './sim/rules';
+import { allDone } from './sim/rules';
 import { STEP, step, travel, type GameEvent } from './sim/sim';
 import { newGame, type GameState } from './sim/state';
 import { Ui } from './ui/ui';
@@ -32,7 +32,7 @@ async function start(): Promise<void> {
       celebrated = false;
       void save();
       play('dug');
-      ui.cheer([icon('land')], `Land ${state.land + 1}: ${landOf(state).name}!`);
+      ui.arrive();
     },
   });
 
@@ -80,6 +80,20 @@ async function start(): Promise<void> {
         play('dug');
         renderer.burst(e.at, '#c98d52', 24);
         ui.cheer([icon('dig')], GATE_CHEER[e.gate] ?? 'A new room!');
+      } else if (e.type === 'boost') {
+        play('hatch');
+        renderer.burst(e.at, '#ff8fc4', 18);
+      } else if (e.type === 'warp') {
+        play('egg');
+        renderer.burst(e.at, '#b79cff', 18);
+      } else if (e.type === 'firefly') {
+        play('deposit');
+        renderer.burst(e.at, '#eaff7a', 14);
+      } else if (e.type === 'gift') renderer.burst(e.at, '#ff8fb1', 8);
+      else if (e.type === 'treasure') {
+        play('chased');
+        renderer.burst(e.at, '#ffd23c', 24);
+        ui.cheer([featureSprite('chest'), icon('food'), icon('pebble')], `Treasure! +${e.food} and +${e.pebbles}`);
       } else if (e.type === 'hit') {
         play('hit');
         renderer.burst(e.at, '#ef4d63', 6);

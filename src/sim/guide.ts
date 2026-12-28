@@ -22,6 +22,7 @@ export function guide(s: GameState): Point | null {
     if (gate) return { x: gate.rect.x + gate.rect.w / 2, y: gate.rect.y + gate.rect.h / 2 };
     const bug = activeBugs(s).find((b) => !b.bug.chased);
     if (bug) return bug.def.at;
+    if (s.extras.chest) return s.extras.chest;
   }
   return nearestFood(s);
 }

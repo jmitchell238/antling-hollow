@@ -1,7 +1,8 @@
 /** The buttons and panels around the play field: pictures first, big targets. */
 import { isMuted, play, setMuted } from '../platform/audio';
 import { HUB_URL, detectHub } from '../platform/hub';
-import { antSprite, bugSprite, foodSprite, icon, type IconName } from '../render/sprites';
+import { FEATURES } from '../sim/lands';
+import { antSprite, featureSprite, foodSprite, icon, type IconName } from '../render/sprites';
 import type { Report } from '../sim/offline';
 import { allDone, canBuy, landOf, unlocked } from '../sim/rules';
 import { parseSave, serialize } from '../sim/save';
@@ -263,13 +264,27 @@ export class Ui {
   /** A land is all explored: a path to the next one. */
   party(): void {
     const s = this.host.state();
+    // The land after this one brings FEATURES[s.land], while there are new ones left.
+    const fresh = FEATURES[s.land];
     const go = el('button', { className: 'tile ready next', ariaLabel: 'Go to the next land' }, pic(icon('land'), 'big'), el('span', {}, 'Go to the next land'));
     go.addEventListener('click', () => {
       this.close();
       this.host.travel();
     });
-    this.open(`${landOf(s).name} is all explored!`, el('div', { className: 'row' },
-      pic(antSprite('scout'), 'big'), pic(antSprite('nurse'), 'big'), pic(antSprite('digger'), 'big'), pic(antSprite('guard'), 'big')),
-    el('p', { className: 'note' }, 'A path to a new land! Your whole colony comes with you.'), go);
+    this.open(`${landOf(s).name} is all explored!`,
+      el('p', { className: 'note' }, 'A path to a new land! You start a brand new colony there.'),
+      fresh ? el('div', { className: 'row' }, el('b', {}, 'NEW'), pic(featureSprite(fresh.id), 'big'), el('b', {}, fresh.name))
+        : el('div', { className: 'row' }, pic(antSprite('scout'), 'big'), el('b', {}, 'A new map to explore')),
+      go);
+  }
+
+  /** Just got to a new land: what is new here. */
+  arrive(): void {
+    const s = this.host.state();
+    const fresh = FEATURES[s.land - 1];
+    const title = `Land ${s.land + 1}: ${landOf(s).name}`;
+    if (!fresh) return this.open(title, el('div', { className: 'row' }, pic(antSprite('scout'), 'big'), pic(foodSprite('berry'), 'big')));
+    this.open(title, el('div', { className: 'row' }, pic(featureSprite(fresh.id), 'big'), el('b', {}, fresh.name)),
+      el('p', { className: 'note' }, fresh.what));
   }
 }

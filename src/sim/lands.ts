@@ -4,7 +4,7 @@
  */
 import { COLS, ROWS, tileIndex, type Grid, type Point, type Rect } from './world';
 
-export type FoodKind = 'berry' | 'seed' | 'mushroom' | 'crystal' | 'frostberry' | 'icegem';
+export type FoodKind = 'berry' | 'seed' | 'mushroom' | 'crystal' | 'frostberry' | 'icegem' | 'honey';
 export type BugKind = 'beetle' | 'spider' | 'frostbug';
 export type ThemeId = 'meadow' | 'creek' | 'autumn' | 'desert' | 'fungus' | 'snow' | 'night';
 
@@ -56,6 +56,18 @@ export interface Land {
   /** The column where the snowy half starts (only the home land has one). */
   frostFrom: number;
 }
+
+export type FeatureId = 'aphids' | 'chest' | 'flower' | 'holes' | 'ladybug' | 'fireflies';
+/** One new thing for each land after home, in this order; a land keeps all the ones before it. */
+export const FEATURES: { id: FeatureId; name: string; what: string }[] = [
+  { id: 'aphids', name: 'Aphids', what: 'Tiny green friends up on the grass give sweet honeydew.' },
+  { id: 'chest', name: 'Treasure chests', what: 'Chests pop up around the burrow. Walk into one to open it.' },
+  { id: 'flower', name: 'Speed flower', what: 'Touch the pink flower to run really fast.' },
+  { id: 'holes', name: 'Worm holes', what: 'Walk into a hole and pop out of the other one.' },
+  { id: 'ladybug', name: 'Ladybug friend', what: 'A ladybug follows you, helps chase bugs and finds snacks.' },
+  { id: 'fireflies', name: 'Fireflies', what: 'Catch the glowing fireflies for shiny stones.' },
+];
+export const has = (land: number, feature: FeatureId): boolean => FEATURES.findIndex((f) => f.id === feature) < land;
 
 /** The most helpers a colony can have, and so the most any gate may ask for. */
 export const MAX_HELPERS = 40;
@@ -122,7 +134,7 @@ const LOOKS: Look[] = [
   { name: 'Snowy Peak', theme: 'snow', surface: ['frostberry', 'frostberry'], below: ['frostberry', 'mushroom'], gem: 'icegem' },
   { name: 'Starry Night', theme: 'night', surface: ['berry', 'frostberry'], below: ['mushroom', 'frostberry'], gem: 'icegem' },
 ];
-const FOOD_WORTH: Record<FoodKind, number> = { berry: 1, seed: 1, mushroom: 2, frostberry: 3, crystal: 1, icegem: 2 };
+const FOOD_WORTH: Record<FoodKind, number> = { berry: 1, seed: 1, mushroom: 2, frostberry: 3, crystal: 1, icegem: 2, honey: 4 };
 
 /** A small repeatable random number maker. */
 function dice(seed: number): () => number {
@@ -192,41 +204,42 @@ function generate(n: number): Land {
     gates.push({
       id,
       rect: from ? doorBetween(rooms[parent!.id]!, rect) : DOORS[to]!,
-      work: Math.round(2400 * (1 + 0.45 * depth) * (1 + 0.5 * (n - 1))),
+      // Every land starts with a brand new colony, so the first gate is small and each one after asks more.
+      work: Math.round(60 * 1.43 ** i * (1 + 0.15 * (n - 1))),
       opens: [id],
-      needs: { helpers: Math.min(MAX_HELPERS, 6 + 3 * n + 2 * depth), ...(parent ? { dug: [parent.id] } : {}) },
-      reward: { food: 30 + 12 * n + 10 * depth, pebbles: 8 + 3 * n + 2 * depth },
+      needs: { helpers: i === 0 ? 1 : Math.min(MAX_HELPERS, 2 * i + 1 + Math.floor((n - 1) / 2)), ...(parent ? { dug: [parent.id] } : {}) },
+      reward: { food: 10 + 12 * i, pebbles: 2 + 3 * i },
       veiled: !!parent,
       ice: look.theme === 'snow',
     });
   }
 
-  const richer = 1 + 0.25 * (n - 1);
   const node = (id: string, kind: FoodKind, room: string, at: Point, gives: 'food' | 'pebble'): NodeDef => ({
     id, kind, room, at, gives,
-    value: Math.ceil(FOOD_WORTH[kind] * richer),
-    max: Math.round((gives === 'food' ? 16 : 9) * richer),
-    regrow: (gives === 'food' ? 0.55 : 0.15) * richer,
+    value: FOOD_WORTH[kind],
+    max: gives === 'food' ? 14 : 9,
+    regrow: gives === 'food' ? 0.5 : 0.15,
   });
   const nodes: NodeDef[] = [
     node('topWest', look.surface[0]!, 'surface', { x: 3.5, y: 4.5 }, 'food'),
     node('topMid', look.surface[1]!, 'surface', { x: 20.5, y: 4.5 }, 'food'),
     node('topEast', look.surface[0]!, 'surface', { x: 40.5, y: 4.5 }, 'food'),
   ];
+  if (has(n, 'aphids')) nodes.push({ ...node('aphids', 'honey', 'surface', { x: 30.5, y: 4.5 }, 'food'), max: 8, regrow: 0.25 });
+  // Stones come early (upgrades need them); bugs wait in some of the later rooms; the rest grow food.
+  const gems = [1, 3];
+  const lairs = [2, 4, 6, 8, 10, 5, 7, 9, 11].filter((i) => i < count).slice(0, 2 + Math.floor(n / 2));
   const bugs: BugDef[] = [];
-  const bugRooms = Math.min(count - 2, 2 + Math.floor(n / 2));
-  // Two rooms of stones first, then bugs in the deeper rooms; every room but the bug ones grows something.
-  const order = [...made].sort(() => roll() - 0.5);
-  order.forEach((room, i) => {
+  made.forEach((room, i) => {
     const { x, y, w, h } = room.rect;
     const corner: Point = { x: x + 1.5, y: y + h - 0.5 };
-    if (i < 2) nodes.push(node(`${room.id}g`, look.gem, room.id, corner, 'pebble'));
-    else if (i < 2 + bugRooms) {
-      const kind = (['beetle', 'spider', 'frostbug'] as const)[(i + n) % 3]!;
+    if (gems.includes(i)) nodes.push(node(`${room.id}g`, look.gem, room.id, corner, 'pebble'));
+    else if (lairs.includes(i)) {
+      const k = bugs.length;
       bugs.push({
-        id: `${room.id}b`, kind, room: room.id, at: { x: x + w - 1.5, y: y + h - 2.5 },
-        courage: Math.round(30 + 14 * n + 8 * room.depth),
-        reward: { food: 40 + 15 * n, pebbles: 10 + 4 * n },
+        id: `${room.id}b`, kind: (['beetle', 'spider', 'frostbug'] as const)[(k + n - 1) % 3]!, room: room.id, at: { x: x + w - 1.5, y: y + h - 2.5 },
+        courage: Math.min(140, 16 + 16 * k + 3 * (n - 1)),
+        reward: { food: 15 + 20 * k, pebbles: 3 + 5 * k },
       });
     } else nodes.push(node(`${room.id}f`, pick(look.below), room.id, corner, 'food'));
   });

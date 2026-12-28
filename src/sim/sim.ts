@@ -1,7 +1,8 @@
 import { findPath } from './path';
-import { buildGrid, roomIsOpen, type BugKind, type GateDef, type NodeDef } from './lands';
+import { FLOWER_SPOT, HOLE_HOME, fireflyAt, holeFar } from './extras';
+import { buildGrid, has, roomIsOpen, type BugKind, type GateDef, type NodeDef } from './lands';
 import { activeBugs, allDone, canBuy, dugSet, eggCost, freeBed, gateMissing, landOf, queenHungry, readyGate, roleForHatch } from './rules';
-import { freshLand, type Ant, type Egg, type GameState, type Helper, type Role, type Task } from './state';
+import { freshLand, newGame, type Ant, type Egg, type GameState, type Helper, type Role, type Task } from './state';
 import { nextCost, stats, type UpgradeId } from './upgrades';
 import { BEDS, EGG_SPOTS, PANTRY_SPOT, QUEEN_SPOT, SCOUT_HOME, isOpen, type Grid, type Point } from './world';
 
@@ -12,6 +13,8 @@ const BUG_AWAY_SECONDS = 240;
 export type GameEvent =
   | { type: 'pickup' | 'deposit' | 'egg' | 'hatch' | 'hit' | 'retreat' | 'full'; at: Point }
   | { type: 'dug'; at: Point; gate: string }
+  | { type: 'boost' | 'warp' | 'firefly' | 'gift'; at: Point }
+  | { type: 'treasure'; at: Point; food: number; pebbles: number }
   | { type: 'chased'; at: Point; bug: BugKind; food: number; pebbles: number };
 
 export interface Input { x: number; y: number }
@@ -43,6 +46,7 @@ export function step(s: GameState, input: Input, dt = STEP): GameEvent[] {
   }
   regrow(s, dt);
   moveScout(s, input, dt);
+  extrasStep(s, dt, events);
   scoutActions(s, dt, events);
   for (const h of s.helpers) helperStep(s, h, dt, events);
   queenStep(s, events);
@@ -67,7 +71,7 @@ function moveScout(s: GameState, input: Input, dt: number): void {
   const len = Math.hypot(input.x, input.y);
   if (len < 0.01) return;
   const scale = Math.min(1, len) / len;
-  const move = stats(s.upgrades).speed * dt * scale;
+  const move = stats(s.upgrades).speed * (s.extras.boost > 0 ? 1.6 : 1) * dt * scale;
   const dx = input.x * move, dy = input.y * move;
   const grid = gridFor(s);
   const before = { x: scout.x, y: scout.y };
@@ -99,6 +103,76 @@ function moveScout(s: GameState, input: Input, dt: number): void {
   }
   scout.moving = scout.x !== before.x || scout.y !== before.y;
   if (Math.abs(dx) > 0.001) scout.face = dx > 0 ? 1 : -1;
+}
+
+/** The things later lands add: flower, worm holes, chests, fireflies and the ladybug. */
+function extrasStep(s: GameState, dt: number, events: GameEvent[]): void {
+  const x = s.extras;
+  const scout = s.scout;
+  const here = (): Point => ({ x: scout.x, y: scout.y });
+
+  x.boost = Math.max(0, x.boost - dt);
+  x.bloom = Math.max(0, x.bloom - dt);
+  if (has(s.land, 'flower') && x.bloom <= 0 && near(scout, FLOWER_SPOT, 0.8)) {
+    x.boost = 25;
+    x.bloom = 60;
+    events.push({ type: 'boost', at: here() });
+  }
+
+  if (has(s.land, 'holes')) {
+    const far = holeFar(landOf(s), dugSet(s));
+    const out = near(scout, HOLE_HOME, 0.6) ? far : near(scout, far, 0.6) ? HOLE_HOME : null;
+    if (out && !x.inHole) {
+      Object.assign(scout, out, { px: out.x, py: out.y });
+      events.push({ type: 'warp', at: here() });
+    }
+    x.inHole = !!out;
+  }
+
+  if (has(s.land, 'chest')) {
+    if (x.chest && near(scout, x.chest, 0.9)) {
+      const prize = { food: 20 + 3 * s.helpers.length, pebbles: 4 + Math.floor(s.helpers.length / 3) };
+      reward(s, prize);
+      events.push({ type: 'treasure', at: x.chest, ...prize });
+      x.chest = null;
+      x.chestWait = 45;
+    } else if (!x.chest && (x.chestWait -= dt) <= 0) x.chest = chestSpot(s);
+  }
+
+  if (has(s.land, 'fireflies')) {
+    x.flies.forEach((wait, i) => {
+      x.flies[i] = Math.max(0, wait - dt);
+      if (x.flies[i]! > 0 || !near(scout, fireflyAt(i, s.time), 0.8)) return;
+      x.flies[i] = 30;
+      s.pebbles += Math.round(3 * stats(s.upgrades).loot);
+      events.push({ type: 'firefly', at: here() });
+    });
+  }
+
+  if (has(s.land, 'ladybug')) {
+    const bud = x.buddy;
+    const dx = scout.x - bud.x, dy = scout.y - bud.y, d = Math.hypot(dx, dy);
+    if (d > 1.2) {
+      // It flies, so walls do not stop it.
+      const step = Math.min(d - 1.2, stats(s.upgrades).speed * 1.1 * dt);
+      bud.x += (dx / d) * step;
+      bud.y += (dy / d) * step;
+    }
+    if ((x.snack += dt) >= 12) {
+      x.snack = 0;
+      reward(s, { food: 3, pebbles: 0 });
+      events.push({ type: 'gift', at: { x: bud.x, y: bud.y } });
+    }
+  }
+}
+
+/** A new chest goes in one of the open rooms, a different one each time. */
+function chestSpot(s: GameState): Point {
+  const land = landOf(s);
+  const dug = dugSet(s);
+  const rooms = Object.entries(land.rooms).filter(([id]) => id !== 'nursery' && id !== 'surface' && roomIsOpen(land, dug, id));
+  const spots = [{ x: 26.5, y: 4.5 }, ...rooms.map(([, r]) => ({ x: r.x + Math.floor(r.w / 2) + 0.5, y: r.y + r.h - 1.5 }))];
+  return spots[Math.floor(s.time * 7) % spots.length]!;
 }
 
 /** Everything the scout does happens by walking up to it: no buttons to press. */
@@ -461,7 +535,8 @@ function bugStep(s: GameState, dt: number, events: GameEvent[]): void {
       bug.bump = 0;
       continue;
     }
-    bug.courage -= (st.nudge * (playerHere ? 1 : 0) + st.nudge * 0.5 * guards) * dt;
+    const mine = st.nudge * (has(s.land, 'ladybug') ? 1.6 : 1);
+    bug.courage -= (mine * (playerHere ? 1 : 0) + st.nudge * 0.5 * guards) * dt;
     if (playerHere) {
       engaged = true;
       bug.bump += dt;
@@ -492,13 +567,10 @@ function bugStep(s: GameState, dt: number, events: GameEvent[]): void {
 
 /* ---- menu actions ------------------------------------------------------ */
 
-/** March to the next land. The colony, its food and everything bought come along. */
+/** March to the next land and start a new colony there, with one more thing to play with. */
 export function travel(s: GameState): boolean {
   if (!allDone(s)) return false;
-  Object.assign(s, freshLand(s.land + 1));
-  const home = { x: SCOUT_HOME.x, y: SCOUT_HOME.y, px: SCOUT_HOME.x, py: SCOUT_HOME.y };
-  Object.assign(s.scout, home, { hearts: stats(s.upgrades).hearts, rest: 0 });
-  for (const h of s.helpers) Object.assign(h, home, { task: null, path: [], wait: (h.id % 10) * 0.3 });
+  Object.assign(s, newGame(s.savedAt), freshLand(s.land + 1), { time: s.time });
   return true;
 }
 

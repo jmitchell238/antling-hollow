@@ -1,13 +1,14 @@
 import { guide } from '../sim/guide';
 import type { BugKind } from '../sim/lands';
-import { roomIsOpen } from '../sim/lands';
+import { FLOWER_SPOT, HOLE_HOME, fireflyAt, holeFar } from '../sim/extras';
+import { has, roomIsOpen, type FoodKind } from '../sim/lands';
 import { activeBugs, dugSet, eggCost, gateMissing, landOf, queenHungry } from '../sim/rules';
 import { gateCentre, touchesGate } from '../sim/sim';
 import type { Ant, GameState, Helper } from '../sim/state';
 import { stats } from '../sim/upgrades';
 import { BEDS, COLS, GROUND_ROW, PANTRY_SPOT, QUEEN_SPOT, ROWS, type Point } from '../sim/world';
-import { antCell, antSideCell, bugCell, itemCell, queenCell, type AntAction, type AntLook, type Cell } from './atlas';
-import { bugSprite, drawCell, icon } from './sprites';
+import { antCell, antSideCell, bugCell, itemCell, queenCell, type AntAction, type AntLook, type Cell, type Item } from './atlas';
+import { aphidSprite, bugSprite, drawCell, featureSprite, foodSprite, icon } from './sprites';
 import { T, paintTerrain } from './terrain';
 
 /** A side view fills less of its frame than a top view, so it is drawn a little larger. */
@@ -128,12 +129,14 @@ export class Renderer {
     const put = (img: HTMLCanvasElement, x: number, y: number, size: number): void => place(x, y, size, 0, (w) => g.drawImage(img, -w / 2, -w / 2, w, w));
     const frameOf = (cell: Cell, x: number, y: number, size: number, turn = 0): void => place(x, y, size, turn, (w) => drawCell(g, cell, -w / 2, -w / 2, w));
     const time = s.time;
+    const item = (kind: Item | FoodKind, x: number, y: number, size: number): void =>
+      kind === 'honey' ? put(foodSprite('honey'), x, y, size * 0.8) : frameOf(itemCell(kind), x, y, size);
     this.handling = Math.max(0, this.handling - dt);
     this.laying = Math.max(0, this.laying - dt);
 
     // What has been brought in; food from rewards alone is drawn as berries and seeds.
     const pile = s.stocked.length ? s.stocked : (['berry', 'seed'] as const);
-    if (s.food > 0) for (let i = 0; i < Math.min(12, Math.ceil(s.food / 15)); i++) frameOf(itemCell(pile[i % pile.length]!), (PANTRY_SPOT.x - 1.6 + (i % 4) * 0.55) * T, (13.55 - Math.floor(i / 4) * 0.45) * T, 0.75);
+    if (s.food > 0) for (let i = 0; i < Math.min(12, Math.ceil(s.food / 15)); i++) item(pile[i % pile.length]!, (PANTRY_SPOT.x - 1.6 + (i % 4) * 0.55) * T, (13.55 - Math.floor(i / 4) * 0.45) * T, 0.75);
     this.pad(PANTRY_SPOT, 'food', time);
     for (const b of BEDS) frameOf(itemCell('bed'), b.x * T, b.y * T, 1.2);
     const laying = this.laying > 0;
@@ -149,6 +152,10 @@ export class Renderer {
     for (const n of land.nodes) {
       if (!roomIsOpen(land, dug, n.room)) continue;
       const fill = (s.nodes[n.id] ?? 0) / n.max;
+      if (n.kind === 'honey') {
+        put(aphidSprite(), n.at.x * T, (n.at.y - 0.25) * T, 1.3 + fill * 0.6);
+        continue;
+      }
       frameOf(itemCell(n.kind), n.at.x * T, n.at.y * T - (0.15 + fill * 0.25) * T, 0.8 + fill * 0.9);
     }
     for (const egg of s.eggs) {
@@ -157,6 +164,16 @@ export class Renderer {
       frameOf(itemCell('egg'), (egg.x + wobble) * T, egg.y * T, 0.95);
       if (egg.where === 'bed') this.ring(egg.x * T, egg.y * T, 0.55 * T, 1 - egg.left / stats(s.upgrades).hatchSeconds, '#4fae4a');
     }
+
+    const x = s.extras;
+    if (has(s.land, 'holes')) for (const hole of [HOLE_HOME, holeFar(land, dug)]) put(featureSprite('holes'), hole.x * T, hole.y * T, 1.1);
+    if (has(s.land, 'flower')) {
+      g.globalAlpha = x.bloom > 0 ? 0.35 : 1;
+      put(featureSprite('flower'), FLOWER_SPOT.x * T, (GROUND_ROW - 0.8) * T, 1.6 + (x.bloom > 0 ? 0 : Math.sin(time * 4) * 0.08));
+      g.globalAlpha = 1;
+    }
+    if (x.chest) put(featureSprite('chest'), x.chest.x * T, (x.chest.y - 0.1 + Math.sin(time * 5) * 0.07) * T, 1.3);
+    if (x.boost > 0 && s.scout.moving && this.puffs.length < 60) this.puffs.push({ x: s.scout.x, y: s.scout.y, vx: 0, vy: -0.6, life: 0.35, color: '#ff8fc4' });
 
     const bugs = activeBugs(s);
     const drawAnt = (a: Ant, look: AntLook, size: number, pose: Pose | null, seed: number, lane = 0): void => {
@@ -202,8 +219,7 @@ export class Renderer {
       const c = a.carry;
       if (c.type === 'egg') frameOf(itemCell('egg'), jaws.x, jaws.y, 0.6);
       else if (c.type !== 'none') {
-        const item = c.type === 'pebble' ? 'pebble' : c.kind ?? 'berry';
-        frameOf(itemCell(item), jaws.x, jaws.y, 0.38 + Math.min(c.units, 7) * 0.05);
+        item(c.type === 'pebble' ? 'pebble' : c.kind ?? 'berry', jaws.x, jaws.y, 0.38 + Math.min(c.units, 7) * 0.05);
       }
     };
     for (const h of s.helpers) drawAnt(h, h.role, 1.25, helperPose(s, h), h.id, ((h.id % 3) - 1) * 0.26);
@@ -226,6 +242,15 @@ export class Renderer {
         def.kind === 'beetle' ? 1.9 : 2.3, Math.atan2(s.scout.y - def.at.y, s.scout.x - def.at.x));
       if (bug.courage < def.courage - 0.5) this.bar(def.at.x * T, (def.at.y - 1.5) * T, bug.courage / def.courage, '#f4a63a');
     }
+    if (has(s.land, 'ladybug')) {
+      const up = x.buddy.y < GROUND_ROW ? 0.45 : 0;
+      put(featureSprite('ladybug'), x.buddy.x * T, (x.buddy.y - up + Math.sin(time * 6) * 0.08) * T, 0.9);
+    }
+    if (has(s.land, 'fireflies')) x.flies.forEach((wait, i) => {
+      if (wait > 0) return;
+      const fly = fireflyAt(i, time);
+      put(featureSprite('fireflies'), fly.x * T, (GROUND_ROW - 0.75 + Math.sin(time * 3 + i) * 0.2) * T, 1.1);
+    });
     if (s.scout.hearts < stats(s.upgrades).hearts) {
       const most = stats(s.upgrades).hearts;
       if (most > 8) {

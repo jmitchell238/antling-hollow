@@ -1,8 +1,11 @@
+import { newExtras, type Extras } from './extras';
 import { landFor, type FoodKind } from './lands';
 import { noLevels, type Levels } from './upgrades';
 import { SCOUT_HOME, type Point } from './world';
 
 export const SCHEMA = 1;
+/** Goes up when the generated maps change, so a colony saved on an old map gets the new one. */
+export const LAYOUT = 2;
 
 export type Role = 'forager' | 'nurse' | 'digger' | 'guard';
 export const ROLES: Role[] = ['forager', 'nurse', 'digger', 'guard'];
@@ -47,6 +50,8 @@ export interface GameState {
   savedAt: number;
   /** Which land the colony lives in; 0 is home, and they never run out. */
   land: number;
+  layout: number;
+  extras: Extras;
   food: number;
   pebbles: number;
   queenFed: number;
@@ -87,6 +92,8 @@ export function newGame(now = Date.now()): GameState {
     helpers: [],
     eggs: [],
     ...freshLand(0),
+    layout: LAYOUT,
+    extras: newExtras(),
     upgrades: noLevels(),
     hatched: 0,
     stocked: [],

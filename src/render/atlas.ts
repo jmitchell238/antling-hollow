@@ -4,7 +4,8 @@ import type { BugKind, FoodKind } from '../sim/lands';
 
 export type AntLook = 'scout' | Role;
 export type AntAction = 'idle' | 'walk' | 'dig' | 'bite' | 'give';
-export type Item = FoodKind | 'egg' | 'bed' | 'pebble';
+/** Honeydew is drawn in code, not on the sheet. */
+export type Item = Exclude<FoodKind, 'honey'> | 'egg' | 'bed' | 'pebble';
 
 export const ANT_LOOKS: AntLook[] = ['scout', 'forager', 'nurse', 'digger', 'guard'];
 export const ANT_ACTIONS: Record<AntAction, { from: number; count: number }> = {

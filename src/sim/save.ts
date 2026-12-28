@@ -1,7 +1,8 @@
 /** Save text in and out. A damaged or foreign save is rejected whole rather than half-loaded. */
-import { SCHEMA, freshLand, newGame, type GameState } from './state';
+import { newExtras } from './extras';
+import { LAYOUT, SCHEMA, freshLand, newGame, type GameState } from './state';
 import { UPGRADES, UPGRADE_IDS } from './upgrades';
-import { BEDS, COLS, ROWS } from './world';
+import { BEDS, COLS, ROWS, SCOUT_HOME } from './world';
 
 export const serialize = (s: GameState): string => JSON.stringify(s);
 
@@ -17,6 +18,15 @@ export function parseSave(text: string): GameState | null {
     s.land ??= 0;
     if (!Number.isInteger(s.land) || s.land < 0 || s.land > 100000) return null;
     const here = freshLand(s.land);
+    // The map itself has changed since this was saved: same colony, new ground, everyone at home.
+    if (s.land > 0 && s.layout !== LAYOUT && s.scout && Array.isArray(s.helpers)) {
+      Object.assign(s, freshLand(s.land));
+      for (const a of [s.scout, ...s.helpers]) Object.assign(a, SCOUT_HOME, { px: SCOUT_HOME.x, py: SCOUT_HOME.y });
+      for (const h of s.helpers) Object.assign(h, { task: null, path: [] });
+    }
+    s.layout = LAYOUT;
+    const x = s.extras;
+    if (!x || ![x.boost, x.bloom, x.chestWait, x.snack].every(num) || !Array.isArray(x.flies) || !x.buddy || !inMap(x.buddy)) s.extras = newExtras();
     if (Array.isArray(s.bugs)) for (const b of s.bugs as (GameState['bugs'][number] & { kind?: string })[]) b.id ??= b.kind!;
     const counts = [s.time, s.savedAt, s.food, s.pebbles, s.queenFed, s.nextId, s.hatched];
     if (!counts.every((v) => num(v) && v >= 0)) return null;
