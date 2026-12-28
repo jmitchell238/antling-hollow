@@ -1,9 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import { cameFromHub } from '../src/platform/hub';
 import { stickVector } from '../src/platform/input';
-import { pickSave } from '../src/platform/store';
+import { pickSave, SLOTS, slotKeys } from '../src/platform/store';
 import { serialize } from '../src/sim/save';
 import { newGame } from '../src/sim/state';
+
+describe('save slots', () => {
+  it('keeps the old single save as game 1, and the others apart from it', () => {
+    expect(slotKeys(1)).toEqual(['current', 'backup']);
+    expect(new Set(SLOTS.flatMap(slotKeys)).size).toBe(6);
+  });
+});
 
 describe('platform', () => {
   it('falls back to the backup when the current save is damaged', () => {

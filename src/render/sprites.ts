@@ -72,7 +72,7 @@ export const eggSprite = (): HTMLCanvasElement => cut('egg', itemCell('egg'));
 export const foodSprite = (kind: FoodKind): HTMLCanvasElement => (kind === 'honey' ? honey() : cut(`food:${kind}`, itemCell(kind)));
 export const bugSprite = (kind: BugKind): HTMLCanvasElement => cut(`bug:${kind}`, bugCell(kind, false, 0));
 
-export type IconName = 'food' | 'pebble' | 'ant' | 'up' | 'helpers' | 'sound' | 'mute' | 'home' | 'gear' | 'heart' | 'lock' | 'dig' | 'land';
+export type IconName = 'food' | 'pebble' | 'ant' | 'up' | 'helpers' | 'sound' | 'mute' | 'home' | 'gear' | 'heart' | 'lock' | 'dig' | 'land' | 'menu';
 
 export function icon(name: IconName): HTMLCanvasElement {
   if (name === 'food') return foodSprite('berry');
@@ -114,6 +114,8 @@ export function icon(name: IconName): HTMLCanvasElement {
       }
       oval(g, 50, 50, 28, 28, '#d9d2c5');
       oval(g, 50, 50, 11, 11, INK, false);
+    } else if (name === 'menu') {
+      for (const y of [24, 50, 76]) line(g, [20, y, 80, y], INK, 13);
     } else if (name === 'land') {
       line(g, [50, 92, 50, 20], '#8a5a34', 11);
       g.beginPath();

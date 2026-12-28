@@ -2,11 +2,12 @@ import { describe, expect, it } from 'vitest';
 import { guide } from '../src/sim/guide';
 import { OFFLINE_CAP_SECONDS, applyOffline } from '../src/sim/offline';
 import { findPath } from '../src/sim/path';
+import { canTravel, newestLand, travel, visit } from '../src/sim/colonies';
 import { FLOWER_SPOT, HOLE_HOME, fireflyAt, holeFar } from '../src/sim/extras';
 import { FEATURES, MAX_HELPERS, buildGrid, has, landFor } from '../src/sim/lands';
 import { allDone, colonySize, gateMissing, landOf } from '../src/sim/rules';
 import { parseSave, serialize } from '../src/sim/save';
-import { STEP, buy, digSpot, gridFor, reassign, step, travel, type GameEvent } from '../src/sim/sim';
+import { STEP, buy, digSpot, gridFor, reassign, step, type GameEvent } from '../src/sim/sim';
 import { freshLand, newGame, type GameState, type Role } from '../src/sim/state';
 import { UPGRADE_IDS, nextCost, noLevels, stats } from '../src/sim/upgrades';
 import { BEDS, COLS, PANTRY_SPOT, QUEEN_SPOT, ROWS, type Point } from '../src/sim/world';
@@ -413,5 +414,50 @@ describe('the new thing in each land', () => {
     put(s, fireflyAt(0, STEP));
     run(s, 0.1);
     expect(s.pebbles).toBe(3);
+  });
+});
+
+describe('going back to earlier colonies', () => {
+  it('keeps each land its own colony, there and back again', () => {
+    const s = veteran();
+    travel(s, 1000);
+    s.food = 7;
+    expect(visit(s, 0, 2000)).toBe(true);
+    expect(s).toMatchObject({ land: 0, food: 500, upgrades: { carry: 4 } });
+    expect(s.helpers).toHaveLength(19);
+    expect(newestLand(s)).toBe(1);
+    expect(visit(s, 1, 3000)).toBe(true);
+    expect(s).toMatchObject({ land: 1, food: 7 });
+    expect(visit(s, 2, 4000)).toBe(false);
+    expect(parseSave(serialize(s))).toEqual(s);
+  });
+  it('only offers a new land once the newest is finished, from wherever the player is', () => {
+    const s = veteran();
+    travel(s, 1000);
+    visit(s, 0, 2000);
+    expect(canTravel(s)).toBe(false);
+    expect(travel(s, 3000)).toBe(false);
+    for (const g of Object.values(s.others['1']!.gates)) g.dug = true;
+    for (const b of s.others['1']!.bugs) b.chased = true;
+    expect(travel(s, 3000)).toBe(true);
+    expect(s).toMatchObject({ land: 2, helpers: [] });
+    expect(Object.keys(s.others).sort()).toEqual(['0', '1']);
+  });
+  it('rebuilds a finished colony for a land whose own was never kept', () => {
+    const s: GameState = { ...newGame(0), ...freshLand(3) };
+    expect(newestLand(s)).toBe(3);
+    expect(visit(s, 0, 1000)).toBe(true);
+    expect(allDone(s)).toBe(true);
+    expect(s.helpers).toHaveLength(13);
+    expect(s.upgrades.nest).toBe(3);
+    expect(parseSave(serialize(s))).toEqual(s);
+  });
+  it('drops a damaged old colony without losing the current one', () => {
+    const s = veteran();
+    travel(s, 1000);
+    s.others['0']!.food = -5;
+    const read = parseSave(serialize(s))!;
+    expect(read.land).toBe(1);
+    expect(read.others).toEqual({});
   });
 });

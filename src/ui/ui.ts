@@ -1,7 +1,8 @@
 /** The buttons and panels around the play field: pictures first, big targets. */
 import { isMuted, play, setMuted } from '../platform/audio';
 import { HUB_URL, detectHub } from '../platform/hub';
-import { FEATURES } from '../sim/lands';
+import { canTravel, colonyAt, newestLand } from '../sim/colonies';
+import { FEATURES, landFor } from '../sim/lands';
 import { antSprite, featureSprite, foodSprite, icon, type IconName } from '../render/sprites';
 import type { Report } from '../sim/offline';
 import { allDone, canBuy, landOf, unlocked } from '../sim/rules';
@@ -19,6 +20,10 @@ export interface Host {
   save(): void;
   /** March to the next land. */
   travel(): void;
+  /** Save and go back to the start screen. */
+  menu(): void;
+  /** Go back to a colony in a land already reached. */
+  visit(land: number): void;
 }
 
 type Child = Node | string;
@@ -55,6 +60,7 @@ export class Ui {
   private sheet = el('div', { className: 'sheet', hidden: true });
   private banner = el('div', { className: 'banner', hidden: true });
   private bannerTimer = 0;
+  private start = el('div', { className: 'start', hidden: true });
   private lastFood: number | null = null;
 
   constructor(private root: HTMLElement, private host: Host) {
@@ -69,6 +75,7 @@ export class Ui {
     this.hud = { food, pebbles, helpers, land };
 
     const top = el('div', { className: 'top' }, foodChip, pebbleChip, antChip, landChip, el('div', { className: 'gap' }));
+    top.append(this.button('menu', 'Main menu', () => this.host.menu()));
     if (detectHub()) top.append(this.button('home', 'Back to Arcade Hub', () => {
       this.host.save();
       location.href = HUB_URL;
@@ -80,15 +87,36 @@ export class Ui {
     top.append(sound, this.holdButton('gear', 'Grown-ups: press and hold', () => this.grownUps()));
 
     this.upButton = this.button('up', 'Upgrades', () => this.upgrades());
-    this.travelButton = this.button('land', 'Go to the next land', () => this.party());
-    this.travelButton.classList.add('ready', 'travel');
+    this.travelButton = this.button('land', 'Your colonies and the next land', () => this.colonies());
+    this.travelButton.classList.add('travel');
     const bottom = el('div', { className: 'bottom' }, this.button('helpers', 'Helpers', () => this.helpers()), this.travelButton, this.upButton);
-    root.append(top, bottom, this.banner, this.sheet);
+    root.append(top, bottom, this.banner, this.sheet, this.start);
   }
 
   /** True while a panel is up: the colony waits. */
   get paused(): boolean {
-    return !this.sheet.hidden;
+    return !this.sheet.hidden || !this.start.hidden;
+  }
+
+  /** The start screen: three saved games, each with its own ant so they can be told apart without reading. */
+  mainMenu(slots: (GameState | null)[], pick: (index: number) => void): void {
+    const ants = ['scout', 'forager', 'guard'] as const;
+    const cards = slots.map((s, i) => {
+      const about = s ? `Land ${s.land + 1} · ${s.helpers.length} ants` : 'New game';
+      const card = el('button', { className: `slot${s ? '' : ' empty'}`, ariaLabel: `Game ${i + 1}: ${about}` },
+        pic(antSprite(ants[i]!), 'big'), el('b', {}, `Game ${i + 1}`), el('span', {}, about), el('span', { className: 'play' }, s ? '▶' : '+'));
+      card.addEventListener('click', () => {
+        this.start.hidden = true;
+        pick(i);
+      });
+      return card;
+    });
+    this.close();
+    this.banner.hidden = true;
+    const title = el('h1', {}, 'Antling Hollow');
+    this.start.replaceChildren(title, el('div', { className: 'slots' }, ...cards));
+    if (detectHub()) this.start.append(this.button('home', 'Back to Arcade Hub', () => (location.href = HUB_URL)));
+    this.start.hidden = false;
   }
 
   refresh(): void {
@@ -107,7 +135,10 @@ export class Ui {
     set(this.hud.pebbles, `${s.pebbles}`);
     set(this.hud.helpers, `${s.helpers.length}/${st.maxHelpers}`);
     set(this.hud.land, `${s.land + 1}`);
-    this.travelButton.style.visibility = allDone(s) ? 'visible' : 'hidden';
+    const newest = newestLand(s);
+    this.travelButton.style.visibility = newest > 0 || allDone(s) ? 'visible' : 'hidden';
+    // It only jumps about when there is somewhere new to go.
+    this.travelButton.classList.toggle('ready', s.land === newest && allDone(s));
     this.upButton.classList.toggle('ready', UPGRADE_IDS.some((id) => canBuy(s, id)));
   }
 
@@ -140,6 +171,7 @@ export class Ui {
     let timer = 0;
     const cancel = (): void => {
       clearTimeout(timer);
+      timer = 0;
       b.classList.remove('holding');
     };
     b.addEventListener('pointerdown', () => {
@@ -149,7 +181,12 @@ export class Ui {
         action();
       }, 1500);
     });
-    for (const e of ['pointerup', 'pointerleave', 'pointercancel']) b.addEventListener(e, cancel);
+    // A quick tap says what to do instead of doing nothing.
+    b.addEventListener('pointerup', () => {
+      if (timer) this.cheer([icon(name)], 'Grown-ups: press and hold the gear');
+      cancel();
+    });
+    for (const e of ['pointerleave', 'pointercancel']) b.addEventListener(e, cancel);
     return b;
   }
 
@@ -248,7 +285,7 @@ export class Ui {
     reset.addEventListener('click', () => {
       if (!armed) {
         armed = true;
-        reset.textContent = 'Press again to erase this colony';
+        reset.textContent = 'Press again to erase this whole saved game';
         return;
       }
       this.host.replace(newGame());
@@ -259,6 +296,34 @@ export class Ui {
       el('p', { className: 'note' }, 'No ads, purchases, accounts or tracking. The colony is saved on this device only.'),
       box, el('div', { className: 'row' }, copy, load, reset), note,
       el('p', { className: 'note' }, `Version ${__APP_VERSION__}`));
+  }
+
+  /** Every land reached so far, and the way on to a new one. */
+  colonies(): void {
+    const s = this.host.state();
+    const tile = (label: string, picture: HTMLCanvasElement, under: string, className: string, action: () => void): HTMLButtonElement => {
+      const b = el('button', { className: `tile ${className}`, ariaLabel: `${label}, ${under}` }, pic(picture, 'big'), el('span', {}, label), el('div', { className: 'price' }, under));
+      b.addEventListener('click', action);
+      return b;
+    };
+    const tiles: HTMLButtonElement[] = [];
+    for (let n = 0; n <= newestLand(s); n++) {
+      const colony = colonyAt(s, n);
+      const here = n === s.land;
+      const done = allDone({ ...colony, others: {} });
+      tiles.push(tile(landFor(n).name, antSprite(here ? 'scout' : 'forager'), `${done ? '✔ ' : ''}${here ? 'You are here' : `Land ${n + 1}`}`, here ? 'here' : '', () => {
+        this.close();
+        if (!here) this.host.visit(n);
+      }));
+    }
+    if (canTravel(s)) {
+      const fresh = FEATURES[newestLand(s)];
+      tiles.push(tile('New land', fresh ? featureSprite(fresh.id) : icon('land'), fresh ? `NEW: ${fresh.name}` : 'A new map', 'ready', () => {
+        this.close();
+        this.host.travel();
+      }));
+    }
+    this.open('Your colonies', el('div', { className: 'grid' }, ...tiles));
   }
 
   /** A land is all explored: a path to the next one. */

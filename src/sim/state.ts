@@ -66,6 +66,8 @@ export interface GameState {
   hatched: number;
   /** Kinds of food delivered to the pantry, newest first, for drawing the pile. */
   stocked: FoodKind[];
+  /** The colonies in the other lands, by land number. */
+  others: Record<string, Colony>;
 }
 
 /** The untouched ground, bugs and food of a land. */
@@ -78,6 +80,9 @@ export function freshLand(index: number): Pick<GameState, 'land' | 'nodes' | 'ga
     bugs: land.bugs.map((b) => ({ id: b.id, courage: b.courage, away: 0, chased: false, bump: 0 })),
   };
 }
+
+/** One land's colony, as it is put away while another is played. */
+export type Colony = Omit<GameState, 'others'>;
 
 export function newGame(now = Date.now()): GameState {
   return {
@@ -97,5 +102,6 @@ export function newGame(now = Date.now()): GameState {
     upgrades: noLevels(),
     hatched: 0,
     stocked: [],
+    others: {},
   };
 }

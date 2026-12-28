@@ -1,13 +1,14 @@
 import './style.css';
 import { play, unlockAudio } from './platform/audio';
 import { Input } from './platform/input';
-import { loadGame, saveGame } from './platform/store';
+import { SLOTS, loadGame, saveGame, type Slot } from './platform/store';
 import { startUpdates } from './platform/update';
 import { Renderer } from './render/renderer';
 import { antSprite, bugSprite, featureSprite, icon, loadSheet } from './render/sprites';
 import { applyOffline } from './sim/offline';
 import { allDone } from './sim/rules';
-import { STEP, step, travel, type GameEvent } from './sim/sim';
+import { newestLand, travel, visit } from './sim/colonies';
+import { STEP, step, type GameEvent } from './sim/sim';
 import { newGame, type GameState } from './sim/state';
 import { Ui } from './ui/ui';
 
@@ -17,8 +18,10 @@ async function start(): Promise<void> {
   const renderer = new Renderer(canvas);
   const input = new Input(canvas);
 
-  let state: GameState = (await loadGame()) ?? newGame();
-  const save = (): Promise<void> => saveGame(state);
+  let state: GameState = (await loadGame(1)) ?? newGame();
+  /** Which saved game is being played; none while the start screen is up, so nothing gets written. */
+  let slot: Slot | null = null;
+  const save = (): Promise<void> => (slot ? saveGame(state, slot) : Promise.resolve());
   const ui = new Ui(document.querySelector<HTMLElement>('#ui')!, {
     state: () => state,
     replace: (next) => {
@@ -27,12 +30,20 @@ async function start(): Promise<void> {
       void save();
     },
     save: () => void save(),
+    menu: () => void mainMenu(),
     travel: () => {
-      if (!travel(state)) return;
+      if (!travel(state, Date.now())) return;
       celebrated = false;
       void save();
       play('dug');
       ui.arrive();
+    },
+    visit: (land) => {
+      if (!visit(state, land, Date.now())) return;
+      celebrated = allDone(state);
+      play('egg');
+      // What the helpers there did meanwhile.
+      comeBack();
     },
   });
 
@@ -44,10 +55,22 @@ async function start(): Promise<void> {
     if (report) ui.welcomeBack(report);
     void save();
   }
-  comeBack();
-  celebrated = allDone(state);
-  // A finished land with nothing else to report: offer the way on at once.
-  if (celebrated && !ui.paused) ui.party();
+  async function mainMenu(): Promise<void> {
+    await save();
+    slot = null;
+    input.release(true);
+    const games = await Promise.all(SLOTS.map(loadGame));
+    ui.mainMenu(games, (i) => {
+      state = games[i] ?? newGame();
+      slot = SLOTS[i]!;
+      celebrated = false;
+      comeBack();
+      celebrated = allDone(state);
+      // A finished land with nothing else to report: offer the way on at once.
+      if (celebrated && !ui.paused && state.land === newestLand(state)) ui.party();
+    });
+  }
+  await mainMenu();
 
   const GATE_CHEER: Record<string, string> = {
     cellar: 'A new room!', den: 'A new room!', crystal: 'Crystal cave!', frost: 'A new world: Frost Burrow!', iceCave: 'The ice cave!',
@@ -147,7 +170,7 @@ async function start(): Promise<void> {
     if (document.hidden) void save();
     else {
       last = performance.now();
-      comeBack();
+      if (slot) comeBack();
     }
   });
   window.addEventListener('pagehide', () => void save());

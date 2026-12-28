@@ -1,6 +1,6 @@
 /** Save text in and out. A damaged or foreign save is rejected whole rather than half-loaded. */
 import { newExtras } from './extras';
-import { LAYOUT, SCHEMA, freshLand, newGame, type GameState } from './state';
+import { LAYOUT, SCHEMA, freshLand, newGame, type Colony, type GameState } from './state';
 import { UPGRADES, UPGRADE_IDS } from './upgrades';
 import { BEDS, COLS, ROWS, SCOUT_HOME } from './world';
 
@@ -41,6 +41,15 @@ export function parseSave(text: string): GameState | null {
     for (const p of [s.scout, ...s.helpers, ...s.helpers.flatMap((h) => h.path)]) if (p.y < 4) p.y = 4.5;
     s.nodes = { ...here.nodes, ...s.nodes };
     if (!Array.isArray(s.stocked)) s.stocked = [];
+    // Each other colony is checked like a save of its own; a damaged one is dropped, not the lot.
+    const kept: Record<string, Colony> = {};
+    for (const [key, entry] of Object.entries(s.others ?? {})) {
+      const read = parseSave(JSON.stringify({ ...entry, others: {} }));
+      if (!read || String(read.land) !== key || read.land === s.land) continue;
+      const { others: _, ...colony } = read;
+      kept[key] = colony;
+    }
+    s.others = kept;
     return s;
   } catch {
     return null;

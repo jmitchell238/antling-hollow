@@ -1,8 +1,8 @@
 import { findPath } from './path';
 import { FLOWER_SPOT, HOLE_HOME, fireflyAt, holeFar } from './extras';
 import { buildGrid, has, roomIsOpen, type BugKind, type GateDef, type NodeDef } from './lands';
-import { activeBugs, allDone, canBuy, dugSet, eggCost, freeBed, gateMissing, landOf, queenHungry, readyGate, roleForHatch } from './rules';
-import { freshLand, newGame, type Ant, type Egg, type GameState, type Helper, type Role, type Task } from './state';
+import { activeBugs, canBuy, dugSet, eggCost, freeBed, gateMissing, landOf, queenHungry, readyGate, roleForHatch } from './rules';
+import { type Ant, type Egg, type GameState, type Helper, type Role, type Task } from './state';
 import { nextCost, stats, type UpgradeId } from './upgrades';
 import { BEDS, EGG_SPOTS, PANTRY_SPOT, QUEEN_SPOT, SCOUT_HOME, isOpen, type Grid, type Point } from './world';
 
@@ -566,13 +566,6 @@ function bugStep(s: GameState, dt: number, events: GameEvent[]): void {
 }
 
 /* ---- menu actions ------------------------------------------------------ */
-
-/** March to the next land and start a new colony there, with one more thing to play with. */
-export function travel(s: GameState): boolean {
-  if (!allDone(s)) return false;
-  Object.assign(s, newGame(s.savedAt), freshLand(s.land + 1), { time: s.time });
-  return true;
-}
 
 export function buy(s: GameState, id: UpgradeId): boolean {
   const cost = nextCost(s.upgrades, id);
