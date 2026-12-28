@@ -6,10 +6,9 @@ import { startUpdates } from './platform/update';
 import { Renderer } from './render/renderer';
 import { antSprite, bugSprite, icon, loadSheet } from './render/sprites';
 import { applyOffline } from './sim/offline';
-import { allDone } from './sim/rules';
-import { STEP, step, type GameEvent } from './sim/sim';
+import { allDone, landOf } from './sim/rules';
+import { STEP, step, travel, type GameEvent } from './sim/sim';
 import { newGame, type GameState } from './sim/state';
-import { GATES, type GateId } from './sim/world';
 import { Ui } from './ui/ui';
 
 async function start(): Promise<void> {
@@ -24,10 +23,20 @@ async function start(): Promise<void> {
     state: () => state,
     replace: (next) => {
       state = next;
+      celebrated = allDone(state);
       void save();
     },
     save: () => void save(),
+    travel: () => {
+      if (!travel(state)) return;
+      celebrated = false;
+      void save();
+      play('dug');
+      ui.cheer([icon('land')], `Land ${state.land + 1}: ${landOf(state).name}!`);
+    },
   });
+
+  let celebrated = false;
 
   /** Pay out the time away once, then write it down straight away. */
   function comeBack(): void {
@@ -36,8 +45,11 @@ async function start(): Promise<void> {
     void save();
   }
   comeBack();
+  celebrated = allDone(state);
+  // A finished land with nothing else to report: offer the way on at once.
+  if (celebrated && !ui.paused) ui.party();
 
-  const GATE_CHEER: Record<GateId, string> = {
+  const GATE_CHEER: Record<string, string> = {
     cellar: 'A new room!', den: 'A new room!', crystal: 'Crystal cave!', frost: 'A new world: Frost Burrow!', iceCave: 'The ice cave!',
   };
 
@@ -67,7 +79,7 @@ async function start(): Promise<void> {
       } else if (e.type === 'dug') {
         play('dug');
         renderer.burst(e.at, '#c98d52', 24);
-        ui.cheer([icon('dig')], GATE_CHEER[e.gate as GateId]);
+        ui.cheer([icon('dig')], GATE_CHEER[e.gate] ?? 'A new room!');
       } else if (e.type === 'hit') {
         play('hit');
         renderer.burst(e.at, '#ef4d63', 6);
@@ -80,7 +92,6 @@ async function start(): Promise<void> {
       if ((e.type === 'dug' || e.type === 'chased') && finished()) ui.party();
     }
   }
-  let celebrated = allDone(state);
   /** True once, the moment the last thing is done. */
   function finished(): boolean {
     if (celebrated || !allDone(state)) return false;
@@ -97,10 +108,11 @@ async function start(): Promise<void> {
     if (!ui.paused && !document.hidden) {
       owed += dt;
       while (owed >= STEP) {
-        const work = GATES.reduce((n, g) => n + state.gates[g.id].work, 0);
+        const dug = (): number => Object.values(state.gates).reduce((n, g) => n + g.work, 0);
+        const work = dug();
         react(step(state, input.vector()));
         owed -= STEP;
-        digNoise += GATES.reduce((n, g) => n + state.gates[g.id].work, 0) - work;
+        digNoise += dug() - work;
       }
       if (digNoise > 2) {
         digNoise = 0;

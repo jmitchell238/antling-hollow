@@ -3,6 +3,7 @@ import { isMuted, play, setMuted } from '../platform/audio';
 import { HUB_URL, detectHub } from '../platform/hub';
 import { antSprite, bugSprite, foodSprite, icon, type IconName } from '../render/sprites';
 import type { Report } from '../sim/offline';
+import { allDone, canBuy, landOf, unlocked } from '../sim/rules';
 import { parseSave, serialize } from '../sim/save';
 import { buy, reassign } from '../sim/sim';
 import { ROLES, newGame, type GameState, type Role } from '../sim/state';
@@ -15,6 +16,8 @@ export interface Host {
   /** Swap in another game (import or start over) and save it. */
   replace(s: GameState): void;
   save(): void;
+  /** March to the next land. */
+  travel(): void;
 }
 
 type Child = Node | string;
@@ -36,11 +39,17 @@ const UPGRADE_ICON: Record<UpgradeId, () => HTMLCanvasElement> = {
   nest: () => icon('helpers'),
   guard: () => icon('heart'),
   pantry: () => foodSprite('seed'),
+  juicy: () => foodSprite('mushroom'),
+  grab: () => antSprite('scout', 'give', 1),
+  treasure: () => foodSprite('icegem'),
+  growth: () => foodSprite('frostberry'),
+  shiny: () => foodSprite('crystal'),
 };
 const ROLE_LABEL: Record<Role, string> = { forager: 'Gather', nurse: 'Eggs', digger: 'Dig', guard: 'Guard' };
 
 export class Ui {
-  private hud: Record<'food' | 'pebbles' | 'helpers', HTMLSpanElement>;
+  private hud: Record<'food' | 'pebbles' | 'helpers' | 'land', HTMLSpanElement>;
+  private travelButton: HTMLButtonElement;
   private upButton: HTMLButtonElement;
   private sheet = el('div', { className: 'sheet', hidden: true });
   private banner = el('div', { className: 'banner', hidden: true });
@@ -55,9 +64,10 @@ export class Ui {
     const [foodChip, food] = chip('food');
     const [pebbleChip, pebbles] = chip('pebble');
     const [antChip, helpers] = chip('ant');
-    this.hud = { food, pebbles, helpers };
+    const [landChip, land] = chip('land');
+    this.hud = { food, pebbles, helpers, land };
 
-    const top = el('div', { className: 'top' }, foodChip, pebbleChip, antChip, el('div', { className: 'gap' }));
+    const top = el('div', { className: 'top' }, foodChip, pebbleChip, antChip, landChip, el('div', { className: 'gap' }));
     if (detectHub()) top.append(this.button('home', 'Back to Arcade Hub', () => {
       this.host.save();
       location.href = HUB_URL;
@@ -69,7 +79,9 @@ export class Ui {
     top.append(sound, this.holdButton('gear', 'Grown-ups: press and hold', () => this.grownUps()));
 
     this.upButton = this.button('up', 'Upgrades', () => this.upgrades());
-    const bottom = el('div', { className: 'bottom' }, this.button('helpers', 'Helpers', () => this.helpers()), this.upButton);
+    this.travelButton = this.button('land', 'Go to the next land', () => this.party());
+    this.travelButton.classList.add('ready', 'travel');
+    const bottom = el('div', { className: 'bottom' }, this.button('helpers', 'Helpers', () => this.helpers()), this.travelButton, this.upButton);
     root.append(top, bottom, this.banner, this.sheet);
   }
 
@@ -93,10 +105,9 @@ export class Ui {
     this.lastFood = food;
     set(this.hud.pebbles, `${s.pebbles}`);
     set(this.hud.helpers, `${s.helpers.length}/${st.maxHelpers}`);
-    this.upButton.classList.toggle('ready', UPGRADE_IDS.some((id) => {
-      const c = nextCost(s.upgrades, id);
-      return !!c && s.food >= c.food && s.pebbles >= c.pebbles;
-    }));
+    set(this.hud.land, `${s.land + 1}`);
+    this.travelButton.style.visibility = allDone(s) ? 'visible' : 'hidden';
+    this.upButton.classList.toggle('ready', UPGRADE_IDS.some((id) => canBuy(s, id)));
   }
 
   cheer(pictures: HTMLCanvasElement[], text: string): void {
@@ -154,16 +165,19 @@ export class Ui {
 
   private upgrades(): void {
     const s = this.host.state();
-    const tiles = UPGRADE_IDS.map((id) => {
+    // Everything open now, plus the next one to look forward to.
+    const next = UPGRADE_IDS.find((id) => !unlocked(s, id));
+    const tiles = UPGRADE_IDS.filter((id) => unlocked(s, id)).map((id) => {
       const cost = nextCost(s.upgrades, id);
-      const stars = el('div', { className: 'stars' }, '★'.repeat(s.upgrades[id]) + '☆'.repeat(UPGRADES[id].costs.length - s.upgrades[id]));
+      const level = s.upgrades[id];
+      const first = UPGRADES[id].costs.length;
+      const stars = el('div', { className: 'stars' }, level < first && first > 1 ? '★'.repeat(level) + '☆'.repeat(first - level) : `★ ${level}`);
       const price = el('div', { className: 'price' });
-      if (!cost) price.append('✔');
-      else {
-        price.append(pic(icon('food')), `${cost.food}`);
-        if (cost.pebbles) price.append(pic(icon('pebble')), `${cost.pebbles}`);
-      }
-      const ok = !!cost && s.food >= cost.food && s.pebbles >= cost.pebbles;
+      price.append(pic(icon('food')), `${cost.food}`);
+      if (cost.pebbles) price.append(pic(icon('pebble')), `${cost.pebbles}`);
+      // Costs more than the pantry holds: show that a bigger one comes first.
+      if (cost.food > stats(s.upgrades).pantryMax) price.append(pic(icon('lock')));
+      const ok = canBuy(s, id);
       const b = el('button', { className: `tile${ok ? ' ready' : ''}`, ariaLabel: UPGRADES[id].name },
         pic(UPGRADE_ICON[id](), 'big'), el('span', {}, UPGRADES[id].name), stars, price);
       b.addEventListener('click', () => {
@@ -174,6 +188,10 @@ export class Ui {
       });
       return b;
     });
+    if (next) {
+      tiles.push(el('button', { className: 'tile locked', disabled: true, ariaLabel: `${UPGRADES[next].name}, in land ${UPGRADES[next].unlock + 1}` },
+        pic(icon('lock'), 'big'), el('span', {}, UPGRADES[next].name), el('div', { className: 'price' }, pic(icon('land')), `${UPGRADES[next].unlock + 1}`)));
+    }
     const have = el('div', { className: 'row' }, pic(icon('food')), el('b', {}, `${Math.floor(s.food)}`), pic(icon('pebble')), el('b', {}, `${s.pebbles}`));
     this.open('Make the colony better', have, el('div', { className: 'grid' }, ...tiles));
   }
@@ -242,9 +260,16 @@ export class Ui {
       el('p', { className: 'note' }, `Version ${__APP_VERSION__}`));
   }
 
+  /** A land is all explored: a path to the next one. */
   party(): void {
-    this.open('Your colony is huge and happy!', el('div', { className: 'row' },
-      pic(antSprite('scout'), 'big'), pic(bugSprite('beetle'), 'big'), pic(bugSprite('spider'), 'big'), pic(bugSprite('frostbug'), 'big')),
-    el('p', { className: 'note' }, 'You explored everywhere. Keep playing as long as you like.'));
+    const s = this.host.state();
+    const go = el('button', { className: 'tile ready next', ariaLabel: 'Go to the next land' }, pic(icon('land'), 'big'), el('span', {}, 'Go to the next land'));
+    go.addEventListener('click', () => {
+      this.close();
+      this.host.travel();
+    });
+    this.open(`${landOf(s).name} is all explored!`, el('div', { className: 'row' },
+      pic(antSprite('scout'), 'big'), pic(antSprite('nurse'), 'big'), pic(antSprite('digger'), 'big'), pic(antSprite('guard'), 'big')),
+    el('p', { className: 'note' }, 'A path to a new land! Your whole colony comes with you.'), go);
   }
 }

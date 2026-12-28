@@ -1,9 +1,11 @@
 import { guide } from '../sim/guide';
-import { activeBugs, dugSet, eggCost, gateMissing, queenHungry } from '../sim/rules';
+import type { BugKind } from '../sim/lands';
+import { roomIsOpen } from '../sim/lands';
+import { activeBugs, dugSet, eggCost, gateMissing, landOf, queenHungry } from '../sim/rules';
 import { gateCentre, touchesGate } from '../sim/sim';
 import type { Ant, GameState, Helper } from '../sim/state';
 import { stats } from '../sim/upgrades';
-import { BEDS, BUGS, COLS, GATES, GROUND_ROW, NODES, PANTRY_SPOT, QUEEN_SPOT, ROWS, roomIsOpen, type Point } from '../sim/world';
+import { BEDS, COLS, GROUND_ROW, PANTRY_SPOT, QUEEN_SPOT, ROWS, type Point } from '../sim/world';
 import { antCell, antSideCell, bugCell, itemCell, queenCell, type AntAction, type AntLook, type Cell } from './atlas';
 import { bugSprite, drawCell, icon } from './sprites';
 import { T, paintTerrain } from './terrain';
@@ -22,11 +24,11 @@ function helperPose(s: GameState, h: Helper): Pose | null {
   if (!task || h.path.length) return null;
   switch (task.kind) {
     case 'dig': {
-      const gate = GATES.find((g) => g.id === task.gate)!;
+      const gate = landOf(s).gates.find((g) => g.id === task.gate)!;
       return { action: 'dig', toward: gateCentre(gate) };
     }
-    case 'fight': return { action: 'bite', toward: BUGS.find((b) => b.kind === task.bug)!.at };
-    case 'gather': return { action: 'give', toward: NODES.find((n) => n.id === task.node)!.at };
+    case 'fight': return { action: 'bite', toward: landOf(s).bugs.find((b) => b.id === task.bug)!.at };
+    case 'gather': return { action: 'give', toward: landOf(s).nodes.find((n) => n.id === task.node)!.at };
     case 'deliver': return { action: 'give', toward: task.to === 'queen' ? QUEEN_SPOT : PANTRY_SPOT };
     case 'layEgg': return { action: 'give', toward: BEDS[task.bed]! };
     default: return null;
@@ -88,10 +90,13 @@ export class Renderer {
 
   draw(s: GameState, alpha: number, dt: number, stick: { x: number; y: number; dx: number; dy: number } | null): void {
     const g = this.g;
+    const land = landOf(s);
     const dug = dugSet(s);
-    const key = [...dug].join(',') || 'none';
+    const key = `${s.land}:${[...dug].join(',')}`;
     if (key !== this.painted) {
-      paintTerrain(dug, this.terrain);
+      // A different land: look straight at the ant instead of sliding over from where it was.
+      if (!this.painted.startsWith(`${s.land}:`)) this.cam.set = false;
+      paintTerrain(land, dug, this.terrain);
       this.painted = key;
     }
     // About 12 tiles across the short side of the screen.
@@ -141,8 +146,8 @@ export class Renderer {
       frameOf(itemCell('egg'), x + 1.35 * T, y + 4, 1);
     }
 
-    for (const n of NODES) {
-      if (!roomIsOpen(dug, n.room)) continue;
+    for (const n of land.nodes) {
+      if (!roomIsOpen(land, dug, n.room)) continue;
       const fill = (s.nodes[n.id] ?? 0) / n.max;
       frameOf(itemCell(n.kind), n.at.x * T, n.at.y * T - (0.15 + fill * 0.25) * T, 0.8 + fill * 0.9);
     }
@@ -216,28 +221,41 @@ export class Renderer {
 
     for (const { bug, def } of bugs) {
       const angry = Math.hypot(s.scout.x - def.at.x, s.scout.y - def.at.y) < 1.5
-        || s.helpers.some((h) => h.task?.kind === 'fight' && h.task.bug === def.kind && !h.path.length);
+        || s.helpers.some((h) => h.task?.kind === 'fight' && h.task.bug === def.id && !h.path.length);
       frameOf(bugCell(def.kind, angry, Math.floor(time * (angry ? 9 : 3))), def.at.x * T, (def.at.y - 0.2) * T,
         def.kind === 'beetle' ? 1.9 : 2.3, Math.atan2(s.scout.y - def.at.y, s.scout.x - def.at.x));
       if (bug.courage < def.courage - 0.5) this.bar(def.at.x * T, (def.at.y - 1.5) * T, bug.courage / def.courage, '#f4a63a');
     }
     if (s.scout.hearts < stats(s.upgrades).hearts) {
-      for (let i = 0; i < stats(s.upgrades).hearts; i++) {
-        g.globalAlpha = i < s.scout.hearts ? 1 : 0.25;
-        put(icon('heart'), me.x + (i - (stats(s.upgrades).hearts - 1) / 2) * 0.36 * T, me.y - 1.25 * T, 0.36);
+      const most = stats(s.upgrades).hearts;
+      if (most > 8) {
+        // Too many to line up: one heart and a number.
+        put(icon('heart'), me.x - 0.3 * T, me.y - 1.25 * T, 0.5);
+        g.fillStyle = '#fff';
+        g.strokeStyle = '#3a2418';
+        g.lineWidth = 4;
+        g.font = `bold ${0.45 * T}px system-ui, sans-serif`;
+        g.textBaseline = 'middle';
+        g.strokeText(`${s.scout.hearts}`, me.x, me.y - 1.25 * T);
+        g.fillText(`${s.scout.hearts}`, me.x, me.y - 1.25 * T);
+      } else {
+        for (let i = 0; i < most; i++) {
+          g.globalAlpha = i < s.scout.hearts ? 1 : 0.25;
+          put(icon('heart'), me.x + (i - (most - 1) / 2) * 0.36 * T, me.y - 1.25 * T, 0.36);
+        }
+        g.globalAlpha = 1;
       }
-      g.globalAlpha = 1;
     }
 
-    for (const gate of GATES) {
-      if (s.gates[gate.id].dug) continue;
+    for (const gate of land.gates) {
+      if (s.gates[gate.id]!.dug || (gate.veiled && gate.needs.dug?.some((id) => !dug.has(id)))) continue;
       const { x, y, w, h } = gate.rect;
       const cx = (x + w / 2) * T, cy = (y + h / 2) * T;
       const missing = gateMissing(s, gate);
       if (!missing) {
         put(icon('dig'), cx, cy, 1.1);
-        if (s.gates[gate.id].work > 0) this.bar(cx, cy + 0.8 * T, s.gates[gate.id].work / gate.work, '#4fae4a');
-      } else if (Math.hypot(s.scout.x - (x + w / 2), s.scout.y - (y + h / 2)) < 5) this.wants(cx, cy, missing, this.cam.y + viewH);
+        if (s.gates[gate.id]!.work > 0) this.bar(cx, cy + 0.8 * T, s.gates[gate.id]!.work / gate.work, '#4fae4a');
+      } else if (Math.hypot(s.scout.x - (x + w / 2), s.scout.y - (y + h / 2)) < 5) this.wants(cx, cy, missing, this.cam.y + viewH, (id) => land.bugs.find((b) => b.id === id)!.kind);
       else put(icon('lock'), cx, cy, 0.9);
     }
 
@@ -269,7 +287,7 @@ export class Renderer {
   /** What the scout is doing when it stands still. */
   private scoutPose(s: GameState): Pose | null {
     const me = s.scout;
-    const gate = GATES.find((g) => !s.gates[g.id].dug && !gateMissing(s, g) && touchesGate(me, g));
+    const gate = landOf(s).gates.find((g) => !s.gates[g.id]!.dug && !gateMissing(s, g) && touchesGate(me, g));
     if (gate) return { action: 'dig', toward: gateCentre(gate) };
     const bug = activeBugs(s).find((b) => Math.hypot(me.x - b.def.at.x, me.y - b.def.at.y) < 1.5);
     if (bug) return { action: 'bite', toward: bug.def.at };
@@ -312,13 +330,13 @@ export class Renderer {
   }
 
   /** A speech bubble of pictures: what a shut gate is waiting for. */
-  private wants(x: number, y: number, missing: NonNullable<ReturnType<typeof gateMissing>>, bottom: number): void {
+  private wants(x: number, y: number, missing: NonNullable<ReturnType<typeof gateMissing>>, bottom: number, kindOf: (id: string) => BugKind): void {
     const g = this.g;
     // Below the dirt pile, or above it when that would run off the screen.
     const top = y + 2.7 * T < bottom ? y + 1.3 * T : y - 2.6 * T;
     const items: [HTMLCanvasElement, string][] = [];
     if (missing.helpers) items.push([icon('ant'), `${missing.helpers}`]);
-    for (const kind of missing.chased ?? []) items.push([bugSprite(kind as 'beetle'), '']);
+    for (const id of missing.chased ?? []) items.push([bugSprite(kindOf(id)), '']);
     if (missing.dug) items.push([icon('dig'), `${missing.dug.length}`]);
     const w = items.length * 1.5 * T + 0.5 * T;
     g.fillStyle = '#fff';

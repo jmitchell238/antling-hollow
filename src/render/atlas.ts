@@ -1,6 +1,6 @@
 /** Where each frame sits in public/art/atlas.png (exported from Figma; drawn by tools/sprite-svg.js). */
 import type { Role } from '../sim/state';
-import type { BugKind, FoodKind } from '../sim/world';
+import type { BugKind, FoodKind } from '../sim/lands';
 
 export type AntLook = 'scout' | Role;
 export type AntAction = 'idle' | 'walk' | 'dig' | 'bite' | 'give';

@@ -23,6 +23,9 @@ button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulat
 .card h2 { margin: 4px 0 10px; font-size: 24px; }
 .row { display: flex; align-items: center; justify-content: center; gap: 10px; margin: 8px 0; font-size: 24px; flex-wrap: wrap; }
 .name { width: 72px; text-align: left; font-size: 18px; }
+.travel { width: 92px; height: 92px; }
+.locked { opacity: 0.55; }
+.next { margin: 6px auto 0; font-size: 20px; padding: 10px 24px; }
 .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; }
 .tile { display: flex; flex-direction: column; align-items: center; gap: 2px; background: #fff; border: 3px solid #3a2418; border-radius: 18px; padding: 8px; font-weight: 700; }
 .stars { color: #d8900f; letter-spacing: 1px; }

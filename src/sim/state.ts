@@ -1,5 +1,6 @@
-import type { Levels } from './upgrades';
-import { BUGS, GATES, NODES, SCOUT_HOME, type BugKind, type FoodKind, type GateId, type Point } from './world';
+import { landFor, type FoodKind } from './lands';
+import { noLevels, type Levels } from './upgrades';
+import { SCOUT_HOME, type Point } from './world';
 
 export const SCHEMA = 1;
 
@@ -22,8 +23,8 @@ export type Task =
   | { kind: 'deliver'; to: 'queen' | 'pantry' }
   | { kind: 'fetchEgg'; egg: number }
   | { kind: 'layEgg'; bed: number }
-  | { kind: 'dig'; gate: GateId }
-  | { kind: 'fight'; bug: BugKind }
+  | { kind: 'dig'; gate: string }
+  | { kind: 'fight'; bug: string }
   | { kind: 'stroll' };
 
 export interface Helper extends Ant {
@@ -38,12 +39,14 @@ export interface Helper extends Ant {
 
 export interface Egg extends Point { id: number; where: 'floor' | 'carried' | 'bed'; bed: number; left: number }
 
-export interface Bug { kind: BugKind; courage: number; away: number; chased: boolean; bump: number }
+export interface Bug { id: string; courage: number; away: number; chased: boolean; bump: number }
 
 export interface GameState {
   schema: number;
   time: number;
   savedAt: number;
+  /** Which land the colony lives in; 0 is home, and they never run out. */
+  land: number;
   food: number;
   pebbles: number;
   queenFed: number;
@@ -52,12 +55,23 @@ export interface GameState {
   helpers: Helper[];
   eggs: Egg[];
   nodes: Record<string, number>;
-  gates: Record<GateId, { work: number; dug: boolean }>;
+  gates: Record<string, { work: number; dug: boolean }>;
   bugs: Bug[];
   upgrades: Levels;
   hatched: number;
   /** Kinds of food delivered to the pantry, newest first, for drawing the pile. */
   stocked: FoodKind[];
+}
+
+/** The untouched ground, bugs and food of a land. */
+export function freshLand(index: number): Pick<GameState, 'land' | 'nodes' | 'gates' | 'bugs'> {
+  const land = landFor(index);
+  return {
+    land: index,
+    nodes: Object.fromEntries(land.nodes.map((n) => [n.id, n.max])),
+    gates: Object.fromEntries(land.gates.map((g) => [g.id, { work: 0, dug: false }])),
+    bugs: land.bugs.map((b) => ({ id: b.id, courage: b.courage, away: 0, chased: false, bump: 0 })),
+  };
 }
 
 export function newGame(now = Date.now()): GameState {
@@ -72,10 +86,8 @@ export function newGame(now = Date.now()): GameState {
     scout: { ...SCOUT_HOME, px: SCOUT_HOME.x, py: SCOUT_HOME.y, face: 1, moving: false, carry: { type: 'none' }, hearts: 3, wait: 0, rest: 0 },
     helpers: [],
     eggs: [],
-    nodes: Object.fromEntries(NODES.map((n) => [n.id, n.max])),
-    gates: Object.fromEntries(GATES.map((g) => [g.id, { work: 0, dug: false }])) as GameState['gates'],
-    bugs: BUGS.map((b) => ({ kind: b.kind, courage: b.courage, away: 0, chased: false, bump: 0 })),
-    upgrades: { carry: 0, speed: 0, dig: 0, hatch: 0, nest: 0, guard: 0, pantry: 0 },
+    ...freshLand(0),
+    upgrades: noLevels(),
     hatched: 0,
     stocked: [],
   };

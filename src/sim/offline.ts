@@ -1,10 +1,11 @@
 /** What the helpers got done while the game was closed. Bounded, applied once, never takes anything away. */
 import { findPath } from './path';
-import { dugSet, readyGate } from './rules';
+import { roomIsOpen } from './lands';
+import { dugSet, landOf, readyGate } from './rules';
 import type { GameState } from './state';
 import { gridFor, hatch, digSpot } from './sim';
 import { stats } from './upgrades';
-import { NODES, PANTRY_SPOT, roomIsOpen } from './world';
+import { PANTRY_SPOT } from './world';
 
 export const OFFLINE_CAP_SECONDS = 8 * 3600;
 const MIN_SECONDS = 60;
@@ -32,12 +33,12 @@ export function applyOffline(s: GameState, now: number): Report | null {
 
   const dug = dugSet(s);
   const grid = gridFor(s);
-  const sources = NODES.filter((n) => roomIsOpen(dug, n.room));
+  const sources = landOf(s).nodes.filter((n) => roomIsOpen(landOf(s), dug, n.room));
   const rate = (gives: 'food' | 'pebble', workers: number): number => {
     const options = sources.filter((n) => n.gives === gives).map((n) => {
       const path = findPath(grid, PANTRY_SPOT, n.at);
-      const trip = path ? (2 * path.length) / (st.speed * 0.8) + st.carry * 0.55 : Infinity;
-      return { perSecond: st.carry / trip, limit: n.regrow, value: n.value };
+      const trip = path ? (2 * path.length) / (st.speed * st.helperPace) + (st.carry * 0.55) / st.handSpeed : Infinity;
+      return { perSecond: st.carry / trip, limit: n.regrow * st.regrowth, value: n.value * (gives === 'food' ? st.foodWorth : st.pebbleWorth) };
     });
     if (!options.length || !workers) return 0;
     // Split the workers over the sources; no source gives more than it regrows.
@@ -48,13 +49,13 @@ export function applyOffline(s: GameState, now: number): Report | null {
   let diggers = count('digger');
   const gate = diggers ? readyGate(s) : undefined;
   if (gate && digSpot(s, gate)) {
-    const g = s.gates[gate.id];
+    const g = s.gates[gate.id]!;
     g.work = Math.min(gate.work, g.work + diggers * st.digPerSecond * 0.5 * seconds * PACE);
     if (g.work >= gate.work) {
       g.dug = true;
       report.dug.push(gate.id);
-      report.food += gate.reward.food;
-      report.pebbles += gate.reward.pebbles;
+      report.food += Math.round(gate.reward.food * st.loot);
+      report.pebbles += Math.round(gate.reward.pebbles * st.loot);
     }
     diggers = 0;
   }

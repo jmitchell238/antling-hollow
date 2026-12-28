@@ -1,11 +1,9 @@
 import { findPath } from './path';
-import { activeBugs, dugSet, eggCost, freeBed, gateMissing, queenHungry, readyGate, roleForHatch } from './rules';
-import type { Ant, Egg, GameState, Helper, Role, Task } from './state';
+import { buildGrid, roomIsOpen, type BugKind, type GateDef, type NodeDef } from './lands';
+import { activeBugs, allDone, canBuy, dugSet, eggCost, freeBed, gateMissing, landOf, queenHungry, readyGate, roleForHatch } from './rules';
+import { freshLand, type Ant, type Egg, type GameState, type Helper, type Role, type Task } from './state';
 import { nextCost, stats, type UpgradeId } from './upgrades';
-import {
-  BEDS, BUGS, EGG_SPOTS, GATES, NODES, PANTRY_SPOT, QUEEN_SPOT, SCOUT_HOME, buildGrid, isOpen, roomIsOpen,
-  type BugKind, type GateDef, type Grid, type NodeDef, type Point,
-} from './world';
+import { BEDS, EGG_SPOTS, PANTRY_SPOT, QUEEN_SPOT, SCOUT_HOME, isOpen, type Grid, type Point } from './world';
 
 export const STEP = 1 / 15;
 const RADIUS = 0.3;
@@ -21,9 +19,9 @@ export interface Input { x: number; y: number }
 const gridCache = new Map<string, Grid>();
 export function gridFor(s: GameState): Grid {
   const dug = dugSet(s);
-  const key = [...dug].join(',');
+  const key = `${s.land}:${[...dug].join(',')}`;
   let grid = gridCache.get(key);
-  if (!grid) gridCache.set(key, (grid = buildGrid(dug)));
+  if (!grid) gridCache.set(key, (grid = buildGrid(landOf(s), dug)));
   return grid;
 }
 
@@ -54,7 +52,8 @@ export function step(s: GameState, input: Input, dt = STEP): GameEvent[] {
 }
 
 function regrow(s: GameState, dt: number): void {
-  for (const n of NODES) s.nodes[n.id] = Math.min(n.max, (s.nodes[n.id] ?? n.max) + n.regrow * dt);
+  const faster = stats(s.upgrades).regrowth;
+  for (const n of landOf(s).nodes) s.nodes[n.id] = Math.min(n.max, (s.nodes[n.id] ?? n.max) + n.regrow * faster * dt);
 }
 
 /* ---- the player's scout ------------------------------------------------ */
@@ -106,8 +105,8 @@ function moveScout(s: GameState, input: Input, dt: number): void {
 function scoutActions(s: GameState, dt: number, events: GameEvent[]): void {
   const scout = s.scout;
   scout.wait = Math.max(0, scout.wait - dt);
-  for (const gate of GATES) {
-    if (s.gates[gate.id].dug || gateMissing(s, gate) || !touchesGate(scout, gate)) continue;
+  for (const gate of landOf(s).gates) {
+    if (s.gates[gate.id]!.dug || gateMissing(s, gate) || !touchesGate(scout, gate)) continue;
     dig(s, gate, stats(s.upgrades).digPerSecond * dt, events);
   }
   if (scout.wait > 0) return;
@@ -121,7 +120,7 @@ function scoutActions(s: GameState, dt: number, events: GameEvent[]): void {
     return;
   }
   if (carry.type !== 'none' && deposit(s, scout, events, !scout.moving)) {
-    scout.wait = 0.18;
+    scout.wait = 0.18 / stats(s.upgrades).handSpeed;
     return;
   }
   // With a full pantry and a queen who is not hungry there is nowhere to put food: an egg comes first.
@@ -133,14 +132,14 @@ function scoutActions(s: GameState, dt: number, events: GameEvent[]): void {
       return;
     }
   }
-  const node = NODES.find((n) => near(scout, n.at, 1.1) && nodeOpen(s, n) && (s.nodes[n.id] ?? 0) >= 1);
+  const node = landOf(s).nodes.find((n) => near(scout, n.at, 1.1) && nodeOpen(s, n) && (s.nodes[n.id] ?? 0) >= 1);
   if (node && pickUp(s, scout, node)) {
-    scout.wait = 0.3;
+    scout.wait = 0.3 / stats(s.upgrades).handSpeed;
     events.push({ type: 'pickup', at: { x: scout.x, y: scout.y } });
   }
 }
 
-const nodeOpen = (s: GameState, n: NodeDef): boolean => roomIsOpen(dugSet(s), n.room);
+const nodeOpen = (s: GameState, n: NodeDef): boolean => roomIsOpen(landOf(s), dugSet(s), n.room);
 
 /** Take one unit from a node, if the ant has room for it. */
 function pickUp(s: GameState, ant: Ant, node: NodeDef): boolean {
@@ -149,9 +148,11 @@ function pickUp(s: GameState, ant: Ant, node: NodeDef): boolean {
   if (c.type !== 'none' && (c.type !== node.gives || c.units >= stats(s.upgrades).carry)) return false;
   if ((s.nodes[node.id] ?? 0) < 1) return false;
   s.nodes[node.id]! -= 1;
+  const st = stats(s.upgrades);
+  const worth = node.value * (node.gives === 'food' ? st.foodWorth : st.pebbleWorth);
   ant.carry = c.type === 'none'
-    ? { type: node.gives, units: 1, value: node.value, kind: node.kind }
-    : { type: c.type, units: c.units + 1, value: c.value + node.value, kind: node.kind };
+    ? { type: node.gives, units: 1, value: worth, kind: node.kind }
+    : { type: c.type, units: c.units + 1, value: c.value + worth, kind: node.kind };
   return true;
 }
 
@@ -193,15 +194,21 @@ function placeEgg(s: GameState, id: number, bed: number, events: GameEvent[]): v
   events.push({ type: 'deposit', at: BEDS[bed]! });
 }
 
+/** Food from digging and chasing fills the pantry, never past the top and never taking any away. */
+function reward(s: GameState, r: { food: number; pebbles: number }): void {
+  const { loot, pantryMax } = stats(s.upgrades);
+  s.food = Math.max(s.food, Math.min(pantryMax, s.food + Math.round(r.food * loot)));
+  s.pebbles += Math.round(r.pebbles * loot);
+}
+
 function dig(s: GameState, gate: GateDef, work: number, events: GameEvent[]): void {
-  const g = s.gates[gate.id];
+  const g = s.gates[gate.id]!;
   if (g.dug) return;
   g.work += work;
   if (g.work < gate.work) return;
   g.work = gate.work;
   g.dug = true;
-  s.food = Math.min(stats(s.upgrades).pantryMax, s.food + gate.reward.food);
-  s.pebbles += gate.reward.pebbles;
+  reward(s, gate.reward);
   events.push({ type: 'dug', at: gateCentre(gate), gate: gate.id });
 }
 
@@ -240,15 +247,15 @@ export function hatch(s: GameState, egg: Egg, events: GameEvent[]): void {
 
 function goalOf(s: GameState, h: Helper, task: Task): Point | null {
   switch (task.kind) {
-    case 'gather': return NODES.find((n) => n.id === task.node)!.at;
+    case 'gather': return landOf(s).nodes.find((n) => n.id === task.node)!.at;
     case 'deliver': return task.to === 'queen' ? QUEEN_SPOT : PANTRY_SPOT;
     case 'fetchEgg': return s.eggs.find((e) => e.id === task.egg && e.where === 'floor') ?? null;
     case 'layEgg': return BEDS[task.bed]!;
     case 'dig': {
-      const gate = GATES.find((g) => g.id === task.gate)!;
-      return s.gates[gate.id].dug ? null : digSpot(s, gate);
+      const gate = landOf(s).gates.find((g) => g.id === task.gate)!;
+      return s.gates[gate.id]!.dug ? null : digSpot(s, gate);
     }
-    case 'fight': return activeBugs(s).find((b) => b.def.kind === task.bug)?.def.at ?? null;
+    case 'fight': return activeBugs(s).find((b) => b.def.id === task.bug)?.def.at ?? null;
     case 'stroll': {
       const spots = [PANTRY_SPOT, QUEEN_SPOT, SCOUT_HOME];
       return spots[h.id % spots.length]!;
@@ -277,7 +284,7 @@ function pickNode(s: GameState, h: Helper, gives: 'food' | 'pebble'): NodeDef | 
   const grid = gridFor(s);
   let best: NodeDef | undefined;
   let score = -Infinity;
-  for (const n of NODES) {
+  for (const n of landOf(s).nodes) {
     if (n.gives !== gives || !nodeOpen(s, n)) continue;
     const spare = (s.nodes[n.id] ?? 0) - claimed(s, n.id);
     if (spare < 1) continue;
@@ -324,7 +331,7 @@ function chooseTask(s: GameState, h: Helper): Task {
     },
     guard: () => {
       const bug = activeBugs(s)[0];
-      return bug ? { kind: 'fight', bug: bug.def.kind } : forage();
+      return bug ? { kind: 'fight', bug: bug.def.id } : forage();
     },
   };
   return jobs[h.role]();
@@ -338,8 +345,8 @@ function stillValid(s: GameState, h: Helper, task: Task): boolean {
       && (task.to === 'queen' ? queenHungry(s) : h.carry.type === 'pebble' || s.food < stats(s.upgrades).pantryMax);
     case 'fetchEgg': return h.carry.type === 'none' && s.eggs.some((e) => e.id === task.egg && e.where === 'floor');
     case 'layEgg': return h.carry.type === 'egg' && !s.eggs.some((e) => e.where === 'bed' && e.bed === task.bed);
-    case 'dig': return !s.gates[task.gate].dug;
-    case 'fight': return activeBugs(s).some((b) => b.def.kind === task.bug);
+    case 'dig': return !s.gates[task.gate]!.dug;
+    case 'fight': return activeBugs(s).some((b) => b.def.id === task.bug);
     case 'stroll': return true;
   }
 }
@@ -371,7 +378,8 @@ function helperStep(s: GameState, h: Helper, dt: number, events: GameEvent[]): v
 }
 
 function walk(s: GameState, h: Helper, dt: number): void {
-  let left = stats(s.upgrades).speed * 0.8 * dt;
+  const st = stats(s.upgrades);
+  let left = st.speed * st.helperPace * dt;
   while (left > 0 && h.path.length) {
     const next = h.path[0]!;
     const dx = next.x - h.x, dy = next.y - h.y;
@@ -398,12 +406,12 @@ function act(s: GameState, h: Helper, task: Task, dt: number, events: GameEvent[
   };
   switch (task.kind) {
     case 'gather': {
-      if (pickUp(s, h, NODES.find((n) => n.id === task.node)!)) h.wait = 0.35;
+      if (pickUp(s, h, landOf(s).nodes.find((n) => n.id === task.node)!)) h.wait = 0.35 / stats(s.upgrades).handSpeed;
       else done();
       return;
     }
     case 'deliver': {
-      if (deposit(s, h, events)) h.wait = 0.2;
+      if (deposit(s, h, events)) h.wait = 0.2 / stats(s.upgrades).handSpeed;
       if (h.carry.type === 'none') {
         h.turn++;
         done();
@@ -425,9 +433,9 @@ function act(s: GameState, h: Helper, task: Task, dt: number, events: GameEvent[
       return;
     }
     case 'dig': {
-      const gate = GATES.find((g) => g.id === task.gate)!;
+      const gate = landOf(s).gates.find((g) => g.id === task.gate)!;
       dig(s, gate, stats(s.upgrades).digPerSecond * 0.5 * dt, events);
-      if (s.gates[gate.id].dug) done();
+      if (s.gates[gate.id]!.dug) done();
       return;
     }
     case 'fight': return; // bugStep counts the guards standing by the bug
@@ -444,10 +452,10 @@ function bugStep(s: GameState, dt: number, events: GameEvent[]): void {
   const st = stats(s.upgrades);
   const scout = s.scout;
   let engaged = false;
-  for (const bug of s.bugs) if (bug.away > 0 && (bug.away -= dt) <= 0) bug.courage = BUGS.find((d) => d.kind === bug.kind)!.courage;
+  for (const bug of s.bugs) if (bug.away > 0 && (bug.away -= dt) <= 0) bug.courage = landOf(s).bugs.find((d) => d.id === bug.id)!.courage;
   for (const { bug, def } of activeBugs(s)) {
     const playerHere = near(scout, def.at, 1.5);
-    const guards = s.helpers.filter((h) => h.task?.kind === 'fight' && h.task.bug === bug.kind && near(h, def.at, 1.5)).length;
+    const guards = s.helpers.filter((h) => h.task?.kind === 'fight' && h.task.bug === bug.id && near(h, def.at, 1.5)).length;
     if (!playerHere && !guards) {
       bug.courage = Math.min(def.courage, bug.courage + 2 * dt);
       bug.bump = 0;
@@ -466,9 +474,8 @@ function bugStep(s: GameState, dt: number, events: GameEvent[]): void {
     if (bug.courage <= 0) {
       bug.away = BUG_AWAY_SECONDS;
       bug.chased = true;
-      s.food = Math.min(st.pantryMax, s.food + def.reward.food);
-      s.pebbles += def.reward.pebbles;
-      events.push({ type: 'chased', at: def.at, bug: bug.kind, ...def.reward });
+      reward(s, def.reward);
+      events.push({ type: 'chased', at: def.at, bug: def.kind, ...def.reward });
     }
   }
   if (scout.hearts <= 0) {
@@ -485,9 +492,19 @@ function bugStep(s: GameState, dt: number, events: GameEvent[]): void {
 
 /* ---- menu actions ------------------------------------------------------ */
 
+/** March to the next land. The colony, its food and everything bought come along. */
+export function travel(s: GameState): boolean {
+  if (!allDone(s)) return false;
+  Object.assign(s, freshLand(s.land + 1));
+  const home = { x: SCOUT_HOME.x, y: SCOUT_HOME.y, px: SCOUT_HOME.x, py: SCOUT_HOME.y };
+  Object.assign(s.scout, home, { hearts: stats(s.upgrades).hearts, rest: 0 });
+  for (const h of s.helpers) Object.assign(h, home, { task: null, path: [], wait: (h.id % 10) * 0.3 });
+  return true;
+}
+
 export function buy(s: GameState, id: UpgradeId): boolean {
   const cost = nextCost(s.upgrades, id);
-  if (!cost || s.food < cost.food || s.pebbles < cost.pebbles) return false;
+  if (!canBuy(s, id)) return false;
   s.food -= cost.food;
   s.pebbles -= cost.pebbles;
   s.upgrades[id]++;

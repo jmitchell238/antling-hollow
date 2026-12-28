@@ -1,8 +1,9 @@
 /** Where the arrow points: the one next useful thing for a player who cannot read yet. */
-import { activeBugs, dugSet, freeBed, queenHungry, readyGate } from './rules';
+import { roomIsOpen } from './lands';
+import { activeBugs, dugSet, freeBed, landOf, queenHungry, readyGate } from './rules';
 import type { GameState } from './state';
 import { stats } from './upgrades';
-import { BEDS, NODES, PANTRY_SPOT, QUEEN_SPOT, roomIsOpen, type Point } from './world';
+import { BEDS, PANTRY_SPOT, QUEEN_SPOT, type Point } from './world';
 
 export function guide(s: GameState): Point | null {
   const c = s.scout.carry;
@@ -29,8 +30,9 @@ function nearestFood(s: GameState): Point | null {
   const dug = dugSet(s);
   let best: Point | null = null;
   let dist = Infinity;
-  for (const n of NODES) {
-    if (n.gives !== 'food' || !roomIsOpen(dug, n.room) || (s.nodes[n.id] ?? 0) < 1) continue;
+  const land = landOf(s);
+  for (const n of land.nodes) {
+    if (n.gives !== 'food' || !roomIsOpen(land, dug, n.room) || (s.nodes[n.id] ?? 0) < 1) continue;
     const d = Math.abs(n.at.x - s.scout.x) + Math.abs(n.at.y - s.scout.y);
     if (d < dist) {
       dist = d;

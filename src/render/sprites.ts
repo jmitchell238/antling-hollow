@@ -1,5 +1,5 @@
 /** Creatures and food come from the sprite sheet; the interface icons are small drawings made here. */
-import type { BugKind, FoodKind } from '../sim/world';
+import type { BugKind, FoodKind } from '../sim/lands';
 import { antCell, bugCell, itemCell, queenCell, type AntAction, type AntLook, type Cell } from './atlas';
 
 const INK = '#3a2418';
@@ -72,7 +72,7 @@ export const eggSprite = (): HTMLCanvasElement => cut('egg', itemCell('egg'));
 export const foodSprite = (kind: FoodKind): HTMLCanvasElement => cut(`food:${kind}`, itemCell(kind));
 export const bugSprite = (kind: BugKind): HTMLCanvasElement => cut(`bug:${kind}`, bugCell(kind, false, 0));
 
-export type IconName = 'food' | 'pebble' | 'ant' | 'up' | 'helpers' | 'sound' | 'mute' | 'home' | 'gear' | 'heart' | 'lock' | 'dig';
+export type IconName = 'food' | 'pebble' | 'ant' | 'up' | 'helpers' | 'sound' | 'mute' | 'home' | 'gear' | 'heart' | 'lock' | 'dig' | 'land';
 
 export function icon(name: IconName): HTMLCanvasElement {
   if (name === 'food') return foodSprite('berry');
@@ -114,6 +114,15 @@ export function icon(name: IconName): HTMLCanvasElement {
       }
       oval(g, 50, 50, 28, 28, '#d9d2c5');
       oval(g, 50, 50, 11, 11, INK, false);
+    } else if (name === 'land') {
+      line(g, [50, 92, 50, 20], '#8a5a34', 11);
+      g.beginPath();
+      for (const [x, y] of [[18, 14], [70, 14], [92, 30], [70, 46], [18, 46]]) g.lineTo(x!, y!);
+      g.closePath();
+      g.fillStyle = '#ffd23c';
+      g.fill();
+      g.stroke();
+      line(g, [34, 30, 62, 30], INK, 6);
     } else if (name === 'heart') {
       g.beginPath();
       g.moveTo(50, 86);

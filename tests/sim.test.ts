@@ -2,14 +2,17 @@ import { describe, expect, it } from 'vitest';
 import { guide } from '../src/sim/guide';
 import { OFFLINE_CAP_SECONDS, applyOffline } from '../src/sim/offline';
 import { findPath } from '../src/sim/path';
-import { colonySize, gateMissing } from '../src/sim/rules';
+import { MAX_HELPERS, buildGrid, landFor } from '../src/sim/lands';
+import { allDone, colonySize, gateMissing, landOf } from '../src/sim/rules';
 import { parseSave, serialize } from '../src/sim/save';
-import { STEP, buy, digSpot, gridFor, reassign, step, type GameEvent } from '../src/sim/sim';
-import { newGame, type GameState, type Role } from '../src/sim/state';
-import { UPGRADE_IDS } from '../src/sim/upgrades';
-import { BEDS, BUGS, GATES, NODES, PANTRY_SPOT, QUEEN_SPOT, ROOMS, buildGrid, type GateId, type Point } from '../src/sim/world';
+import { STEP, buy, digSpot, gridFor, reassign, step, travel, type GameEvent } from '../src/sim/sim';
+import { freshLand, newGame, type GameState, type Role } from '../src/sim/state';
+import { UPGRADE_IDS, nextCost, noLevels, stats } from '../src/sim/upgrades';
+import { BEDS, COLS, PANTRY_SPOT, QUEEN_SPOT, ROWS, type Point } from '../src/sim/world';
 
 const still = { x: 0, y: 0 };
+const HOME = landFor(0);
+const { gates: GATES, nodes: NODES, bugs: BUGS, rooms: ROOMS } = HOME;
 const run = (s: GameState, seconds: number, events: GameEvent[] = []): GameEvent[] => {
   for (let i = 0; i < seconds / STEP; i++) events.push(...step(s, still));
   return events;
@@ -28,7 +31,7 @@ function autoplay(s: GameState, seconds: number, until: () => boolean): number {
     const key = goal ? `${goal.x},${goal.y}` : '';
     if (goal && (key !== target || !path.length)) {
       target = key;
-      const gate = GATES.find((g) => goal.x === g.rect.x + g.rect.w / 2 && goal.y === g.rect.y + g.rect.h / 2);
+      const gate = landOf(s).gates.find((g) => goal.x === g.rect.x + g.rect.w / 2 && goal.y === g.rect.y + g.rect.h / 2);
       const stand = gate ? digSpot(s, gate)! : goal;
       path = findPath(gridFor(s), s.scout, stand) ?? [];
     }
@@ -42,13 +45,13 @@ function autoplay(s: GameState, seconds: number, until: () => boolean): number {
 
 describe('map', () => {
   it('reaches every room, food spot and bed once all gates are dug', () => {
-    const grid = buildGrid(new Set(GATES.map((g) => g.id)));
+    const grid = buildGrid(HOME, new Set(GATES.map((g) => g.id)));
     const places = [...NODES.map((n) => n.at), ...BUGS.map((b) => b.at), ...BEDS,
       ...Object.values(ROOMS).map((r) => ({ x: r.x + 0.5, y: r.y + 0.5 }))];
     for (const p of places) expect(findPath(grid, QUEEN_SPOT, p), `${p.x},${p.y}`).not.toBeNull();
   });
   it('keeps a room shut until its gate is dug', () => {
-    const grid = buildGrid(new Set<GateId>());
+    const grid = buildGrid(HOME, new Set<string>());
     expect(findPath(grid, QUEEN_SPOT, { x: 9.5, y: 18.5 })).toBeNull();
     expect(findPath(grid, QUEEN_SPOT, { x: 38.5, y: 4.5 })).toBeNull();
   });
@@ -176,7 +179,7 @@ describe('helpers', () => {
     addHelper(s, 'forager');
     expect(reassign(s, 'forager', 'digger')).toBe(true);
     run(s, 60);
-    expect(s.gates.cellar.dug).toBe(true);
+    expect(s.gates.cellar!.dug).toBe(true);
   });
 });
 
@@ -185,12 +188,12 @@ describe('gates, bugs and upgrades', () => {
     const s = newGame(0);
     put(s, { x: 11.5, y: 12.5 });
     run(s, 30);
-    expect(s.gates.cellar.work).toBe(0);
+    expect(s.gates.cellar!.work).toBe(0);
     expect(gateMissing(s, GATES[0]!)).toEqual({ helpers: 1 });
   });
   it('chases the beetle, or sends the scout home with everything kept', () => {
     const s = newGame(0);
-    s.gates.cellar.dug = true;
+    s.gates.cellar!.dug = true;
     s.scout.carry = { type: 'food', units: 2, value: 2 };
     put(s, BUGS[0]!.at);
     const events = run(s, 40);
@@ -237,7 +240,7 @@ describe('pacing, following only the arrow', () => {
   it('hatches the first helper, opens the cellar and finishes the game', () => {
     const s = newGame(0);
     const first = autoplay(s, 600, () => s.helpers.length >= 1);
-    const cellar = autoplay(s, 600, () => s.gates.cellar.dug);
+    const cellar = autoplay(s, 600, () => s.gates.cellar!.dug);
     console.log(`first helper ${first.toFixed(0)}s, cellar ${cellar.toFixed(0)}s`);
     expect(first).toBeLessThan(180);
     expect(cellar).toBeLessThan(420);
@@ -255,4 +258,94 @@ describe('pacing, following only the arrow', () => {
     console.log(times.join(', '), `| helpers ${s.helpers.length}, food ${Math.floor(s.food)}, pebbles ${s.pebbles}, bugs chased ${s.bugs.filter((b) => b.chased).length}`);
     expect(done).toBeLessThan(2 * 3600);
   }, 120_000);
+});
+
+/** A colony as it stands after finishing the home meadow: what an existing player brings. */
+function veteran(): GameState {
+  const s = newGame(0);
+  for (const g of GATES) s.gates[g.id] = { work: g.work, dug: true };
+  for (const b of s.bugs) b.chased = true;
+  const roles: Role[] = ['forager', 'nurse', 'forager', 'digger', 'guard', 'forager', 'digger'];
+  for (let i = 0; i < 19; i++) addHelper(s, roles[i % 7]!);
+  s.upgrades = { ...noLevels(), carry: 4, speed: 5, dig: 5, hatch: 5, nest: 5, guard: 4, pantry: 4 };
+  Object.assign(s, { food: 500, pebbles: 100 });
+  return s;
+}
+
+describe('endless lands', () => {
+  it('builds every land with no unreachable room, spot or bug, and each gate diggable in turn', () => {
+    for (let n = 1; n <= 60; n++) {
+      const land = landFor(n);
+      const dug = new Set<string>();
+      for (const gate of land.gates) {
+        for (const need of gate.needs.dug ?? []) expect(dug.has(need), `land ${n} ${gate.id}`).toBe(true);
+        expect(gate.needs.helpers!).toBeLessThanOrEqual(MAX_HELPERS);
+        const s = { ...newGame(0), ...freshLand(n) };
+        for (const id of dug) s.gates[id]!.dug = true;
+        expect(digSpot(s, gate), `land ${n} ${gate.id}`).not.toBeNull();
+        dug.add(gate.id);
+      }
+      const grid = buildGrid(land, dug);
+      const places = [...land.nodes.map((p) => p.at), ...land.bugs.map((b) => b.at), ...BEDS,
+        ...Object.values(land.rooms).map((r) => ({ x: r.x + 0.5, y: r.y + 0.5 }))];
+      for (const p of places) expect(findPath(grid, QUEEN_SPOT, p), `land ${n} ${p.x},${p.y}`).not.toBeNull();
+      for (const r of [...Object.values(land.rooms), ...land.gates.map((g) => g.rect)]) {
+        expect(r.x >= 0 && r.y >= 0 && r.w > 0 && r.h > 0 && r.x + r.w <= COLS && r.y + r.h <= ROWS, `land ${n}`).toBe(true);
+      }
+    }
+  });
+  it('gives the same land for the same number and a different one for the next', () => {
+    expect(JSON.stringify(landFor(7).rooms)).not.toBe(JSON.stringify(landFor(8).rooms));
+    expect(landFor(7)).toBe(landFor(7));
+    expect(landFor(13).name).not.toBe(landFor(7).name);
+  });
+  it('only lets the colony move on from a finished land, keeping everything it earned', () => {
+    expect(travel(newGame(0))).toBe(false);
+    const s = veteran();
+    expect(travel(s)).toBe(true);
+    expect(s).toMatchObject({ land: 1, food: 500, pebbles: 100 });
+    expect(s.helpers).toHaveLength(19);
+    expect(s.upgrades.carry).toBe(4);
+    expect(allDone(s)).toBe(false);
+  });
+  it('keeps a saved colony from before there were lands, finished and ready to go', () => {
+    const old = JSON.parse(serialize(veteran()));
+    delete old.land;
+    for (const b of old.bugs) { b.kind = b.id; delete b.id; }
+    for (const id of ['juicy', 'grab', 'treasure', 'growth', 'shiny']) delete old.upgrades[id];
+    const s = parseSave(JSON.stringify(old))!;
+    expect(s).toMatchObject({ land: 0, food: 500, upgrades: { carry: 4, juicy: 0 } });
+    expect(travel(s)).toBe(true);
+    expect(parseSave(serialize(s))).toEqual(s);
+  });
+  it('never runs out of upgrades, and the pantry can always grow', () => {
+    const u = noLevels();
+    for (const id of UPGRADE_IDS) for (u[id] = 0; u[id] < 80; u[id]++) {
+      const c = nextCost(u, id);
+      expect(c.food).toBeGreaterThan(0);
+      if (id === 'pantry') expect(c.food).toBeLessThanOrEqual(stats(u).pantryMax);
+    }
+    expect(stats(u).hatchSeconds).toBeGreaterThanOrEqual(2);
+    expect(stats(u).speed).toBeLessThan(7);
+  });
+  it('can finish several lands in a row, each taking real time', () => {
+    const s = veteran();
+    const times: string[] = [];
+    // Cheapest first, and a bigger pantry whenever something will not fit in it.
+    const shop = (): void => {
+      for (const id of ['nest', 'dig', 'pantry', ...UPGRADE_IDS] as const) buy(s, id);
+    };
+    for (let n = 1; n <= 15; n++) {
+      expect(travel(s)).toBe(true);
+      const start = s.time;
+      let tick = 0;
+      const done = autoplay(s, 4 * 3600, () => {
+        if (tick++ % 30 === 0) shop();
+        return allDone(s);
+      });
+      expect(done, `land ${n}: ${landOf(s).gates.filter((g) => !s.gates[g.id]!.dug).map((g) => g.id + ' ' + JSON.stringify(gateMissing(s, g)))}`).toBeLessThan(Infinity);
+      times.push(`${n}: ${((done - start) / 60).toFixed(1)}m h${s.helpers.length}`);
+    }
+    console.log(times.join(', '), JSON.stringify(s.upgrades));
+  }, 600_000);
 });
