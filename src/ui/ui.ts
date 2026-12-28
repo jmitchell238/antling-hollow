@@ -2,10 +2,10 @@
 import { anyDebug, nextTap, TAPS_NEEDED, type TapRun } from '../debug/debug';
 import { isMuted, play, setMuted } from '../platform/audio';
 import { HUB_URL, detectHub } from '../platform/hub';
-import { canTravel, colonyAt, newestLand } from '../sim/colonies';
+import { canTravel, colonyAt, newestLand, unlockProgress } from '../sim/colonies';
 import { FEATURES, landFor } from '../sim/lands';
 import { artUrl } from '../render/paint';
-import { antSprite, featureSprite, foodSprite, icon, type IconName } from '../render/sprites';
+import { antSprite, bugSprite, featureSprite, foodSprite, icon, type IconName } from '../render/sprites';
 import type { Report } from '../sim/offline';
 import { allDone, canBuy, landOf, unlocked } from '../sim/rules';
 import { parseSave, serialize } from '../sim/save';
@@ -161,10 +161,8 @@ export class Ui {
     set(this.hud.pebbles, `${s.pebbles}`);
     set(this.hud.helpers, `${s.helpers.length}/${st.maxHelpers}`);
     set(this.hud.land, `${s.land + 1}`);
-    const newest = newestLand(s);
-    this.travelButton.style.visibility = newest > 0 || allDone(s) ? 'visible' : 'hidden';
-    // It only jumps about when there is somewhere new to go.
-    this.travelButton.classList.toggle('ready', s.land === newest && allDone(s));
+    // The map is always there; it only jumps about when there is somewhere new to go.
+    this.travelButton.classList.toggle('ready', s.land === newestLand(s) && allDone(s));
     this.upButton.classList.toggle('ready', UPGRADE_IDS.some((id) => canBuy(s, id)));
   }
 
@@ -348,6 +346,20 @@ export class Ui {
         this.close();
         this.host.travel();
       }));
+    }
+    // The lands still ahead, padlocked: at least the next one, and as far as there are new things to look forward to.
+    const first = newestLand(s) + (canTravel(s) ? 2 : 1);
+    for (let n = first; n <= Math.max(first, FEATURES.length); n++) {
+      const after = `Finish Land ${n}`;
+      const b = el('button', { className: 'tile locked', disabled: true, ariaLabel: `${landFor(n).name}, locked. ${after}` },
+        pic(icon('lock'), 'big'), el('span', {}, landFor(n).name), el('div', { className: 'price' }, after));
+      if (n === newestLand(s) + 1) {
+        // The very next one says how close it is.
+        const p = unlockProgress(s);
+        b.classList.add('next-up');
+        b.append(el('div', { className: 'price' }, pic(icon('dig')), `${p.dug}/${p.digs}`, ...(p.bugs ? [pic(bugSprite('beetle')), `${p.chased}/${p.bugs}`] : [])));
+      }
+      tiles.push(b);
     }
     this.open('Your colonies', el('div', { className: 'grid' }, ...tiles));
   }

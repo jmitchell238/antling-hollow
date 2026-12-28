@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { guide } from '../src/sim/guide';
 import { OFFLINE_CAP_SECONDS, applyOffline } from '../src/sim/offline';
 import { findPath } from '../src/sim/path';
-import { canTravel, newestLand, travel, visit } from '../src/sim/colonies';
+import { canTravel, newestLand, travel, unlockProgress, visit } from '../src/sim/colonies';
 import { FLOWER_SPOT, HOLE_HOME, fireflyAt, holeFar } from '../src/sim/extras';
 import { FEATURES, MAX_HELPERS, buildGrid, has, landFor } from '../src/sim/lands';
 import { allDone, colonySize, gateMissing, landOf } from '../src/sim/rules';
@@ -418,6 +418,15 @@ describe('the new thing in each land', () => {
 });
 
 describe('going back to earlier colonies', () => {
+  it('keeps the next land locked until every dig and every bug is done', () => {
+    const s = newGame(0);
+    expect(unlockProgress(s)).toEqual({ dug: 0, digs: 5, chased: 0, bugs: 3 });
+    for (const g of Object.values(s.gates)) g.dug = true;
+    for (const b of s.bugs.slice(1)) b.chased = true;
+    expect(travel(s, 0)).toBe(false);
+    s.bugs[0]!.chased = true;
+    expect(travel(s, 0)).toBe(true);
+  });
   it('keeps each land its own colony, there and back again', () => {
     const s = veteran();
     travel(s, 1000);

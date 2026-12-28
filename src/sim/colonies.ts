@@ -28,6 +28,13 @@ export const colonyAt = (s: GameState, land: number): Colony => (land === s.land
 /** A new land opens once the newest one is all explored, wherever the player happens to be. */
 export const canTravel = (s: GameState): boolean => allDone({ ...colonyAt(s, newestLand(s)), others: {} });
 
+/** How far the newest land is toward opening the next one: every dig done and every bug chased. */
+export function unlockProgress(s: GameState): { dug: number; digs: number; chased: number; bugs: number } {
+  const c = colonyAt(s, newestLand(s));
+  const gates = Object.values(c.gates);
+  return { dug: gates.filter((g) => g.dug).length, digs: gates.length, chased: c.bugs.filter((b) => b.chased).length, bugs: c.bugs.length };
+}
+
 /** Put the current colony away and take up another. */
 function swap(s: GameState, next: Colony, now: number): void {
   const { others, ...current } = s;
