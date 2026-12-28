@@ -1,6 +1,7 @@
 /** The ground, sky and tunnels, painted once per change of the map. */
 import { buildGrid, type Land, type ThemeId } from '../sim/lands';
 import { COLS, GROUND_ROW, ROWS, isOpen } from '../sim/world';
+import { sky, soil } from './paint';
 
 export const T = 40;
 /** The painted ground is stored sharper than one unit per pixel, for big laptop screens. */
@@ -13,8 +14,6 @@ const noise = (a: number, b: number): number => {
 };
 
 interface Palette {
-  sky: [string, string];
-  hill: string;
   /** Hue and saturation of the earth and of tunnel floors; lightness falls with depth. */
   soil: [number, number, number];
   floor: [number, number, number];
@@ -26,86 +25,46 @@ interface Palette {
 }
 
 const PALETTES: Record<ThemeId, Palette> = {
-  meadow: { sky: ['#7fcdf5', '#d8f3ff'], hill: '#a6dc80', soil: [25, 46, 34], floor: [33, 52, 71], stone: '#8d7663', crumbs: ['#5d381c', '#70451f'], clods: ['#5f3a1d', ['#8c5a30', '#a56e3d', '#bd8450']], ground: '#4c9433', blades: ['#7fd157', '#55a63a', '#3f8a2b'] },
-  creek: { sky: ['#63c6e0', '#e2fbff'], hill: '#84d3a8', soil: [14, 34, 34], floor: [26, 34, 70], stone: '#7f9698', crumbs: ['#4a2f26', '#5f4033'], clods: ['#4f332a', ['#7d5848', '#93695a', '#a87d6c']], ground: '#2f8f72', blades: ['#6fd3a8', '#3fae86', '#2a8a6a'] },
-  autumn: { sky: ['#f3b97a', '#fff0d4'], hill: '#dd8a3e', soil: [18, 55, 30], floor: [30, 58, 68], stone: '#9a7358', crumbs: ['#552a12', '#6c3818'], clods: ['#5c2f14', ['#8f4d22', '#a9602c', '#c27638']], ground: '#8d5a22', blades: ['#f2a63a', '#d9622b', '#f4cd4c'] },
-  desert: { sky: ['#ffb368', '#ffeabb'], hill: '#e9c272', soil: [34, 52, 46], floor: [42, 66, 78], stone: '#b39467', crumbs: ['#8a6230', '#a0763c'], clods: ['#8f6834', ['#bd9150', '#cfa361', '#e0b875']], ground: '#d6a24a', blades: [] },
-  fungus: { sky: ['#8e74c9', '#ecd9ff'], hill: '#9576bb', soil: [282, 24, 30], floor: [312, 26, 72], stone: '#8c7a99', crumbs: ['#3f2650', '#523366'], clods: ['#432956', ['#6b4a82', '#7d5996', '#916bab']], ground: '#5d3f86', blades: ['#b58be0', '#8c63bd', '#6d49a0'] },
-  snow: { sky: ['#9fb4dd', '#eef4ff'], hill: '#d6e4f7', soil: [215, 22, 46], floor: [212, 40, 84], stone: '#8ea0b8', crumbs: ['#b9cbe0', '#e8f1fb'], clods: ['#6c9cc0', ['#8fbfe0', '#a9d4ee', '#c6e6fa']], ground: '#f4f9ff', blades: [] },
-  night: { sky: ['#111a40', '#4b579a'], hill: '#2d4b55', soil: [245, 24, 27], floor: [228, 30, 68], stone: '#6d7296', crumbs: ['#2a2a4c', '#3b3b66'], clods: ['#2f2f55', ['#50507f', '#5e5e92', '#7070a8']], ground: '#2f6b55', blades: ['#56a887', '#3d8468', '#2b6450'] },
+  meadow: { soil: [25, 46, 34], floor: [33, 52, 71], stone: '#8d7663', crumbs: ['#5d381c', '#70451f'], clods: ['#5f3a1d', ['#8c5a30', '#a56e3d', '#bd8450']], ground: '#4c9433', blades: ['#7fd157', '#55a63a', '#3f8a2b'] },
+  creek: { soil: [14, 34, 34], floor: [26, 34, 70], stone: '#7f9698', crumbs: ['#4a2f26', '#5f4033'], clods: ['#4f332a', ['#7d5848', '#93695a', '#a87d6c']], ground: '#2f8f72', blades: ['#6fd3a8', '#3fae86', '#2a8a6a'] },
+  autumn: { soil: [18, 55, 30], floor: [30, 58, 68], stone: '#9a7358', crumbs: ['#552a12', '#6c3818'], clods: ['#5c2f14', ['#8f4d22', '#a9602c', '#c27638']], ground: '#8d5a22', blades: ['#f2a63a', '#d9622b', '#f4cd4c'] },
+  desert: { soil: [34, 52, 46], floor: [42, 66, 78], stone: '#b39467', crumbs: ['#8a6230', '#a0763c'], clods: ['#8f6834', ['#bd9150', '#cfa361', '#e0b875']], ground: '#d6a24a', blades: [] },
+  fungus: { soil: [282, 24, 30], floor: [312, 26, 72], stone: '#8c7a99', crumbs: ['#3f2650', '#523366'], clods: ['#432956', ['#6b4a82', '#7d5996', '#916bab']], ground: '#5d3f86', blades: ['#b58be0', '#8c63bd', '#6d49a0'] },
+  snow: { soil: [215, 22, 46], floor: [212, 40, 84], stone: '#8ea0b8', crumbs: ['#b9cbe0', '#e8f1fb'], clods: ['#6c9cc0', ['#8fbfe0', '#a9d4ee', '#c6e6fa']], ground: '#f4f9ff', blades: [] },
+  night: { soil: [245, 24, 27], floor: [228, 30, 68], stone: '#6d7296', crumbs: ['#2a2a4c', '#3b3b66'], clods: ['#2f2f55', ['#50507f', '#5e5e92', '#7070a8']], ground: '#2f6b55', blades: ['#56a887', '#3d8468', '#2b6450'] },
 };
 
-/** Big things standing on the skyline, so each land looks like a different place. */
-function scenery(g: CanvasRenderingContext2D, land: Land, groundY: number): void {
-  const blob = (x: number, y: number, rx: number, ry: number, fill: string): void => {
-    g.fillStyle = fill;
-    g.beginPath();
-    g.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2);
-    g.fill();
-  };
-  const post = (x: number, top: number, width: number, fill: string): void => {
-    g.strokeStyle = fill;
-    g.lineWidth = width;
-    g.lineCap = 'round';
-    g.beginPath();
-    g.moveTo(x, groundY);
-    g.lineTo(x, top);
-    g.stroke();
-  };
-  if (land.index === 0) return;
-  for (let i = 0; i < 12; i++) {
-    const x = (i + noise(i, 71 + land.index)) * 3.7 * T;
-    const tall = T * (1.2 + noise(i, 72 + land.index) * 1.5);
-    const top = groundY - tall;
-    switch (land.theme) {
-      case 'creek':
-        blob(x + 1.2 * T, groundY - 3, 1.1 * T, 8, '#4db4e8');
-        for (let k = 0; k < 3; k++) {
-          post(x + k * 9, top + k * 12, 3, '#3f9a78');
-          blob(x + k * 9, top + k * 12, 5, 13, '#8a5a34');
-        }
-        break;
-      case 'autumn':
-        post(x, top, 12, '#7a4a2a');
-        for (const [dx, dy, c] of [[-22, 6, '#e2682a'], [20, 8, '#f0a832'], [0, -16, '#c9452a']] as const) blob(x + dx, top + dy, 27, 23, c);
-        break;
-      case 'desert':
-        post(x, top + 8, 16, '#4f9a5a');
-        g.lineWidth = 10;
-        g.beginPath();
-        g.moveTo(x - 24, top + 20);
-        g.lineTo(x - 24, top + 44);
-        g.lineTo(x, top + 44);
-        g.moveTo(x + 22, top + 14);
-        g.lineTo(x + 22, top + 34);
-        g.lineTo(x, top + 34);
-        g.stroke();
-        break;
-      case 'fungus':
-        post(x, top, 14, '#f3e6d8');
-        g.fillStyle = i % 2 ? '#e0526b' : '#7b54c4';
-        g.beginPath();
-        g.ellipse(x, top + 6, 40, 30, 0, Math.PI, 0);
-        g.fill();
-        for (const [dx, dy] of [[-18, -8], [6, -18], [20, -4]] as const) blob(x + dx, top + dy, 5, 4, '#fff');
-        break;
-      case 'snow':
-      case 'night':
-        post(x, groundY - 14, 9, '#5c4033');
-        g.fillStyle = land.theme === 'snow' ? '#5f8f86' : '#1f4a44';
-        for (let k = 0; k < 3; k++) {
-          g.beginPath();
-          g.moveTo(x, top - 8 + k * 16);
-          g.lineTo(x - 18 - k * 7, top + 24 + k * 16);
-          g.lineTo(x + 18 + k * 7, top + 24 + k * 16);
-          g.fill();
-        }
-        if (land.theme === 'night') blob(x + 34, top, 3.5, 3.5, '#d8ff7a');
-        break;
-      default:
-        break;
-    }
+/** The painted view above the ground line, repeated mirror-fashion so the joins do not show. */
+function backdrop(g: CanvasRenderingContext2D, theme: ThemeId, left: number, width: number, groundY: number): void {
+  const img = sky(theme);
+  const tall = groundY + 8;
+  const wide = (img.width * tall) / img.height;
+  g.save();
+  g.beginPath();
+  g.rect(left, 0, width, tall);
+  g.clip();
+  for (let i = 0, x = left; x < left + width; i++, x += wide) {
+    g.save();
+    g.translate(x + (i % 2 ? wide : 0), 0);
+    g.scale(i % 2 ? -1 : 1, 1);
+    g.drawImage(img, 0, 0, wide + 0.5, tall);
+    g.restore();
   }
+  g.restore();
+}
+
+/** Painted grain over flat colour, so earth and floors have the same hand-made surface as the rest. */
+function grain(g: CanvasRenderingContext2D, where: () => void, strength: number): void {
+  const tile = soil();
+  const size = T * 6;
+  g.save();
+  g.beginPath();
+  where();
+  g.clip();
+  g.globalCompositeOperation = 'soft-light';
+  g.globalAlpha = strength;
+  for (let y = GROUND_ROW * T; y < ROWS * T; y += size) for (let x = 0; x < COLS * T; x += size) g.drawImage(tile, x, y, size, size);
+  g.restore();
 }
 
 export function paintTerrain(land: Land, dug: ReadonlySet<string>, canvas: HTMLCanvasElement): void {
@@ -121,43 +80,7 @@ export function paintTerrain(land: Land, dug: ReadonlySet<string>, canvas: HTMLC
   /** The stretches of different weather across the map, as [left, width, colours]. */
   const bands = ([[0, snowyFrom, here], [snowyFrom, COLS * T - snowyFrom, snow]] as const).filter(([, w]) => w > 0);
 
-  for (const [x, w, p] of bands) {
-    const sky = g.createLinearGradient(0, 0, 0, groundY);
-    sky.addColorStop(0, p.sky[0]);
-    sky.addColorStop(1, p.sky[1]);
-    g.fillStyle = sky;
-    g.fillRect(x, 0, w, groundY);
-  }
-  if (land.theme === 'night') {
-    for (let i = 0; i < 140; i++) {
-      g.fillStyle = i % 5 ? '#fff' : '#ffe680';
-      g.beginPath();
-      g.arc(noise(i, 61) * COLS * T, noise(i, 62) * groundY * 0.8, 0.8 + noise(i, 63) * 1.6, 0, Math.PI * 2);
-      g.fill();
-    }
-    g.fillStyle = '#fff6cf';
-    g.beginPath();
-    g.arc(7 * T, 1.3 * T, 0.8 * T, 0, Math.PI * 2);
-    g.fill();
-  } else {
-    for (let i = 0; i < 11; i++) {
-      const x = noise(i, 1) * COLS * T, y = 20 + noise(i, 2) * T * 1.6;
-      g.fillStyle = 'rgba(255,255,255,0.85)';
-      for (const [dx, dy, r] of [[0, 0, 22], [24, -10, 27], [50, 2, 20]] as const) {
-        g.beginPath();
-        g.arc(x + dx, y + dy, r, 0, Math.PI * 2);
-        g.fill();
-      }
-    }
-  }
-  for (let i = 0; i < 16; i++) {
-    const x = i * 3.1 * T;
-    g.fillStyle = at(x).hill;
-    g.beginPath();
-    g.ellipse(x, groundY, 2.6 * T, (1.1 + noise(i, 3 + land.index)) * T, 0, Math.PI, 0);
-    g.fill();
-  }
-  scenery(g, land, groundY);
+  for (const [x, w] of bands) backdrop(g, x >= snowyFrom ? 'snow' : land.theme, x, w, groundY);
 
   const dot = (x: number, y: number, rx: number, ry: number, fill: string, turn = 0): void => {
     g.fillStyle = fill;
@@ -179,6 +102,7 @@ export function paintTerrain(land: Land, dug: ReadonlySet<string>, canvas: HTMLC
     const r = 0.6 + noise(i, 13) * 2.2;
     dot(x, y, r, r * 0.8, noise(i, 14) > 0.55 ? 'rgba(255,214,160,0.16)' : 'rgba(20,8,0,0.22)', noise(i, 15) * 3);
   }
+  grain(g, () => g.rect(0, groundY, COLS * T, ROWS * T - groundY), 0.9);
   // Buried stones, lit from the top left.
   for (let i = 0; i < 260; i++) {
     const x = noise(i, 21) * COLS * T, y = groundY + 20 + noise(i, 22) * (ROWS * T - groundY - 30);
@@ -236,6 +160,7 @@ export function paintTerrain(land: Land, dug: ReadonlySet<string>, canvas: HTMLC
       dot(col * T + noise(col * 7 + i, row) * T, row * T + noise(row * 5 + i, col) * T, r, r * 0.7, i % 2 ? 'rgba(255,255,255,0.22)' : 'rgba(90,50,20,0.22)', i);
     }
   }
+  grain(g, () => { for (const [col, row] of open) g.rect(col * T, row * T, T + 0.5, T + 0.5); }, 0.55);
   const sides = [[0, -1, 18], [-1, 0, 12], [1, 0, 12], [0, 1, 8]] as const;
   for (const [col, row] of open) {
     for (const [dx, dy, deep] of sides) {

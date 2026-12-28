@@ -11,8 +11,8 @@ import { antCell, antSideCell, bugCell, itemCell, queenCell, type AntAction, typ
 import { aphidSprite, bugSprite, drawCell, featureSprite, foodSprite, icon } from './sprites';
 import { T, paintTerrain } from './terrain';
 
-/** A side view fills less of its frame than a top view, so it is drawn a little larger. */
-const SIDE_SCALE = 1.25;
+/** A side view's body is longer in its frame than a top view's, so it is drawn a little smaller to match. */
+const SIDE_SCALE = 0.92;
 
 /** Height to draw a side view so its feet (86 of 100 in the art) rest on the ground. */
 const sideHeight = (size: number): number => GROUND_ROW * T + 3 - size * 0.36 * T;

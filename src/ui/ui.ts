@@ -1,8 +1,10 @@
 /** The buttons and panels around the play field: pictures first, big targets. */
+import { anyDebug, nextTap, TAPS_NEEDED, type TapRun } from '../debug/debug';
 import { isMuted, play, setMuted } from '../platform/audio';
 import { HUB_URL, detectHub } from '../platform/hub';
 import { canTravel, colonyAt, newestLand } from '../sim/colonies';
 import { FEATURES, landFor } from '../sim/lands';
+import { artUrl } from '../render/paint';
 import { antSprite, featureSprite, foodSprite, icon, type IconName } from '../render/sprites';
 import type { Report } from '../sim/offline';
 import { allDone, canBuy, landOf, unlocked } from '../sim/rules';
@@ -10,6 +12,9 @@ import { parseSave, serialize } from '../sim/save';
 import { buy, reassign } from '../sim/sim';
 import { ROLES, newGame, type GameState, type Role } from '../sim/state';
 import { UPGRADES, UPGRADE_IDS, nextCost, stats, type UpgradeId } from '../sim/upgrades';
+
+import { debugScreen } from './debugScreen';
+import { el, type Child } from './dom';
 
 declare const __APP_VERSION__: string;
 
@@ -26,11 +31,13 @@ export interface Host {
   visit(land: number): void;
 }
 
-type Child = Node | string;
-function el<K extends keyof HTMLElementTagNameMap>(tag: K, props: Partial<HTMLElementTagNameMap[K]> = {}, ...children: Child[]): HTMLElementTagNameMap[K] {
-  const node = Object.assign(document.createElement(tag), props);
-  node.append(...children);
-  return node;
+/** A row of painted stars, or one star and the level once there are more levels than fit. */
+function starRow(level: number, first: number): HTMLElement {
+  const row = el('div', { className: 'stars' });
+  if (level < first && first > 1) {
+    for (let i = 0; i < first; i++) row.append(pic(icon('star'), i < level ? 'star' : 'star off'));
+  } else row.append(pic(icon('star'), 'star'), `${level}`);
+  return row;
 }
 
 function pic(source: HTMLCanvasElement, className = 'pic'): HTMLImageElement {
@@ -62,6 +69,8 @@ export class Ui {
   private bannerTimer = 0;
   private start = el('div', { className: 'start', hidden: true });
   private lastFood: number | null = null;
+  private taps: TapRun = { count: 0, at: 0 };
+  private debugBadge = el('div', { className: 'badge', hidden: true }, 'DEBUG');
 
   constructor(private root: HTMLElement, private host: Host) {
     const chip = (name: IconName): [HTMLElement, HTMLSpanElement] => {
@@ -87,10 +96,10 @@ export class Ui {
     top.append(sound, this.holdButton('gear', 'Grown-ups: press and hold', () => this.grownUps()));
 
     this.upButton = this.button('up', 'Upgrades', () => this.upgrades());
-    this.travelButton = this.button('land', 'Your colonies and the next land', () => this.colonies());
+    this.travelButton = this.button('map', 'Your colonies and the next land', () => this.colonies());
     this.travelButton.classList.add('travel');
     const bottom = el('div', { className: 'bottom' }, this.button('helpers', 'Helpers', () => this.helpers()), this.travelButton, this.upButton);
-    root.append(top, bottom, this.banner, this.sheet, this.start);
+    root.append(top, bottom, this.debugBadge, this.banner, this.sheet, this.start);
   }
 
   /** True while a panel is up: the colony waits. */
@@ -104,7 +113,7 @@ export class Ui {
     const cards = slots.map((s, i) => {
       const about = s ? `Land ${s.land + 1} · ${s.helpers.length} ants` : 'New game';
       const card = el('button', { className: `slot${s ? '' : ' empty'}`, ariaLabel: `Game ${i + 1}: ${about}` },
-        pic(antSprite(ants[i]!), 'big'), el('b', {}, `Game ${i + 1}`), el('span', {}, about), el('span', { className: 'play' }, s ? '▶' : '+'));
+        pic(antSprite(ants[i]!), 'big'), el('b', {}, `Game ${i + 1}`), el('span', {}, about), el('span', { className: `play${s ? '' : ' new'}` }, s ? pic(icon('play')) : '+'));
       card.addEventListener('click', () => {
         this.start.hidden = true;
         pick(i);
@@ -113,9 +122,25 @@ export class Ui {
     });
     this.close();
     this.banner.hidden = true;
-    const title = el('h1', {}, 'Antling Hollow');
+    const title = el('img', { className: 'logo', src: artUrl('logo'), alt: 'Antling Hollow', draggable: false });
+    this.start.style.backgroundImage = `url(${artUrl('title')})`;
+    this.start.classList.remove('debugging');
     this.start.replaceChildren(title, el('div', { className: 'slots' }, ...cards));
-    if (detectHub()) this.start.append(this.button('home', 'Back to Arcade Hub', () => (location.href = HUB_URL)));
+    if (detectHub()) {
+      const home = this.button('home', 'Back to Arcade Hub', () => (location.href = HUB_URL));
+      home.classList.add('corner');
+      this.start.append(home);
+    }
+    // Five quick taps on the version tag open the debug menu. Nothing on screen says so.
+    const tag = el('button', { className: 'version' }, `v${__APP_VERSION__}${anyDebug() ? ' · DEBUG' : ''}`);
+    tag.addEventListener('click', () => {
+      this.taps = nextTap(this.taps, performance.now());
+      if (this.taps.count < TAPS_NEEDED) return;
+      this.taps = { count: 0, at: 0 };
+      this.start.classList.add('debugging');
+      void debugScreen(this.start, () => void this.host.menu());
+    });
+    this.start.append(tag);
     this.start.hidden = false;
   }
 
@@ -125,6 +150,7 @@ export class Ui {
     const set = (node: HTMLElement, text: string): void => {
       if (node.textContent !== text) node.textContent = text;
     };
+    this.debugBadge.hidden = !anyDebug();
     set(this.hud.food, `${Math.floor(s.food)}/${st.pantryMax}`);
     // A little hop when food arrives, so it is clear where it went.
     const food = Math.floor(s.food);
@@ -191,7 +217,7 @@ export class Ui {
   }
 
   private open(title: string, ...body: Child[]): void {
-    const close = el('button', { className: 'go', ariaLabel: 'Keep playing' }, '▶');
+    const close = el('button', { className: 'go', ariaLabel: 'Keep playing' }, pic(icon('play')));
     close.addEventListener('click', () => this.close());
     this.sheet.replaceChildren(el('div', { className: 'card' }, el('h2', {}, title), ...body, close));
     this.sheet.hidden = false;
@@ -209,7 +235,7 @@ export class Ui {
       const cost = nextCost(s.upgrades, id);
       const level = s.upgrades[id];
       const first = UPGRADES[id].costs.length;
-      const stars = el('div', { className: 'stars' }, level < first && first > 1 ? '★'.repeat(level) + '☆'.repeat(first - level) : `★ ${level}`);
+      const stars = starRow(level, first);
       const price = el('div', { className: 'price' });
       price.append(pic(icon('food')), `${cost.food}`);
       if (cost.pebbles) price.append(pic(icon('pebble')), `${cost.pebbles}`);

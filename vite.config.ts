@@ -36,9 +36,9 @@ export default defineConfig({
         ],
       },
       workbox: {
-        // The sprite sheet is over the 2 MB default.
+        // The sprite sheet is over the 2 MB default. Painted art is .webp.
         maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
-        globPatterns: ['**/*.{js,css,html,png,json,webmanifest}'],
+        globPatterns: ['**/*.{js,css,html,png,webp,json,webmanifest}'],
         dontCacheBustURLsMatching: /-[A-Za-z0-9_-]{8}\.(?:js|css)$/,
       },
     }),

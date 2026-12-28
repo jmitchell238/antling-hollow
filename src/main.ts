@@ -1,4 +1,5 @@
 import './style.css';
+import { switches, withSwitches } from './debug/debug';
 import { play, unlockAudio } from './platform/audio';
 import { Input } from './platform/input';
 import { SLOTS, loadGame, saveGame, type Slot } from './platform/store';
@@ -11,6 +12,8 @@ import { newestLand, travel, visit } from './sim/colonies';
 import { STEP, step, type GameEvent } from './sim/sim';
 import { newGame, type GameState } from './sim/state';
 import { Ui } from './ui/ui';
+
+declare const __APP_VERSION__: string;
 
 async function start(): Promise<void> {
   await loadSheet();
@@ -137,6 +140,8 @@ async function start(): Promise<void> {
   }
 
   let last = performance.now();
+  let fps = 60;
+  const info = document.body.appendChild(Object.assign(document.createElement('div'), { className: 'info', hidden: true }));
   let owed = 0;
   let digNoise = 0;
   function frame(now: number): void {
@@ -147,7 +152,7 @@ async function start(): Promise<void> {
       while (owed >= STEP) {
         const dug = (): number => Object.values(state.gates).reduce((n, g) => n + g.work, 0);
         const work = dug();
-        react(step(state, input.vector()));
+        for (let i = 0; i < (switches.fast ? 3 : 1); i++) withSwitches(state, () => react(step(state, input.vector())));
         owed -= STEP;
         digNoise += dug() - work;
       }
@@ -158,6 +163,11 @@ async function start(): Promise<void> {
     } else owed = 0;
     renderer.draw(state, ui.paused ? 1 : owed / STEP, dt, ui.paused ? null : input.stick);
     ui.refresh();
+    fps += (1 / Math.max(dt, 0.001) - fps) * 0.05;
+    info.hidden = !switches.info || !slot;
+    if (!info.hidden) {
+      info.textContent = `v${__APP_VERSION__} · ${Math.round(fps)} fps · land ${state.land + 1} · ${state.helpers.length} helpers · ${state.scout.x.toFixed(1)}, ${state.scout.y.toFixed(1)}`;
+    }
     requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame);
