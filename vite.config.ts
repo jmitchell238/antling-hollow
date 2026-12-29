@@ -1,6 +1,7 @@
 import { defineConfig } from 'vite';
 import { readFileSync } from 'node:fs';
 import { VitePWA } from 'vite-plugin-pwa';
+import { inlineCss } from './tools/inline-css';
 
 // One version for the whole game, in the same place and form as the other arcade games: public/js/config.js.
 const versionFile = readFileSync(new URL('./public/js/config.js', import.meta.url), 'utf-8');
@@ -13,6 +14,19 @@ export default defineConfig({
   build: { target: ['es2020', 'safari16'] },
   server: { headers: { 'Cache-Control': 'no-store' } },
   plugins: [
+    {
+      name: 'styles-in-the-page',
+      transformIndexHtml: {
+        order: 'post',
+        handler: (html, { bundle }) => {
+          // No bundle while developing: the styles arrive with the script there.
+          if (!bundle) return html;
+          const styles: Record<string, string> = {};
+          for (const file of Object.values(bundle)) if (file.type === 'asset' && file.fileName.endsWith('.css')) styles[file.fileName] = String(file.source);
+          return inlineCss(html, styles);
+        },
+      },
+    },
     VitePWA({
       // 'prompt': src/platform/update.ts decides when a waiting version is switched on (after the save).
       registerType: 'prompt',
