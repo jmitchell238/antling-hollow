@@ -69,6 +69,7 @@ export class Ui {
   private bannerTimer = 0;
   private start = el('div', { className: 'start', hidden: true });
   private top: HTMLElement;
+  private bottom: HTMLElement;
   private lastFood: number | null = null;
   private taps: TapRun = { count: 0, at: 0 };
   private debugBadge = el('div', { className: 'badge', hidden: true }, 'DEBUG');
@@ -101,12 +102,17 @@ export class Ui {
     this.travelButton.classList.add('travel');
     const bottom = el('div', { className: 'bottom' }, this.button('helpers', 'Helpers', () => this.helpers()), this.travelButton, this.upButton);
     this.top = top;
+    this.bottom = bottom;
     root.append(top, bottom, this.debugBadge, this.banner, this.sheet, this.start);
   }
 
-  /** Calls back with where the top buttons end, whenever they change size (they wrap on narrow screens). */
-  watchBar(changed: (bottom: number) => void): void {
-    new ResizeObserver(() => changed(this.top.offsetTop + this.top.offsetHeight)).observe(this.top);
+  /** Calls back with where the top buttons end and the bottom ones start, whenever they change size. */
+  watchBars(changed: (top: number, bottom: number) => void): void {
+    const measure = (): void => changed(this.top.offsetTop + this.top.offsetHeight, this.bottom.offsetTop);
+    const watcher = new ResizeObserver(measure);
+    watcher.observe(this.top);
+    watcher.observe(this.bottom);
+    window.addEventListener('resize', measure);
   }
 
   /** True while a panel is up: the colony waits. */

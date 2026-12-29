@@ -7,7 +7,7 @@ import { gateCentre, touchesGate } from '../sim/sim';
 import type { Ant, GameState, Helper } from '../sim/state';
 import { stats } from '../sim/upgrades';
 import { BEDS, COLS, GROUND_ROW, PANTRY_SPOT, QUEEN_SPOT, ROWS, type Point } from '../sim/world';
-import { cameraTop } from './camera';
+import { cameraBottom, cameraTop } from './camera';
 import { antCell, antSideCell, bugCell, itemCell, queenCell, type AntAction, type AntLook, type Cell, type Item } from './atlas';
 import { aphidSprite, bugSprite, drawCell, featureSprite, foodSprite, icon } from './sprites';
 import { SHARP, T, paintTerrain } from './terrain';
@@ -49,6 +49,8 @@ export class Renderer {
   private cam = { x: 0, y: 0, set: false };
   /** Where the top buttons end, in screen pixels. */
   barBottom = 0;
+  /** Where the bottom buttons start, in screen pixels; 0 until measured. */
+  bottomBarTop = 0;
   private width = 1;
   private height = 1;
   private scale = 1;
@@ -109,8 +111,8 @@ export class Renderer {
     const viewW = this.width / zoom, viewH = this.height / zoom;
     const at = (a: Ant): Point => ({ x: (a.px + (a.x - a.px) * alpha) * T, y: (a.py + (a.y - a.py) * alpha) * T });
     const me = at(s.scout);
-    const clamp = (v: number, view: number, size: number, min = 0): number => (view >= size ? Math.min(min, (size - view) / 2) : Math.max(min, Math.min(size - view, v)));
-    const tx = clamp(me.x - viewW / 2, viewW, COLS * T), ty = clamp(me.y - viewH / 2, viewH, ROWS * T, cameraTop(this.barBottom, zoom, T));
+    const clamp = (v: number, view: number, size: number, min = 0, past = 0): number => (view >= size ? Math.min(min, (size - view) / 2) : Math.max(min, Math.min(size - view + past, v)));
+    const tx = clamp(me.x - viewW / 2, viewW, COLS * T), ty = clamp(me.y - viewH / 2, viewH, ROWS * T, cameraTop(this.barBottom, zoom, T), cameraBottom(this.bottomBarTop ? this.height - this.bottomBarTop : 0, zoom));
     const ease = this.cam.set ? Math.min(1, dt * 6) : 1;
     this.cam = { x: this.cam.x + (tx - this.cam.x) * ease, y: this.cam.y + (ty - this.cam.y) * ease, set: true };
 
@@ -119,6 +121,16 @@ export class Renderer {
     g.fillRect(0, 0, this.canvas.width, this.canvas.height);
     g.setTransform(this.scale * zoom, 0, 0, this.scale * zoom, -this.cam.x * this.scale * zoom, -this.cam.y * this.scale * zoom);
     g.drawImage(this.terrain, 0, 0, COLS * T, ROWS * T);
+    // Below the bottom of the world: more of the deepest earth.
+    const below = this.cam.y + viewH - ROWS * T;
+    // The deepest row is solid earth: mirror it downward, flipping each time so the joins do not show.
+    for (let i = 0; i * T < below; i++) {
+      g.save();
+      g.translate(0, (ROWS + i + (i % 2 ? 0 : 1)) * T);
+      g.scale(1, i % 2 ? 1 : -1);
+      g.drawImage(this.terrain, 0, (ROWS - 1) * T * SHARP, this.terrain.width, T * SHARP, 0, 0, COLS * T, T);
+      g.restore();
+    }
     // Above the top of the world: the sky again, mirrored so the join does not show.
     const above = Math.min(-this.cam.y, GROUND_ROW * T);
     if (above > 0) {

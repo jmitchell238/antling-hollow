@@ -1,4 +1,5 @@
 /** The painted art (public/art/paint, cut by tools/cut-art.py): icons, logo, land backdrops and soil. */
+import { retry } from '../platform/retry';
 import type { ThemeId } from '../sim/lands';
 
 /** In the order they sit on icons.webp, four to a row. */
@@ -18,12 +19,17 @@ const THEMES: ThemeId[] = ['meadow', 'creek', 'autumn', 'desert', 'fungus', 'sno
 const images = new Map<string, HTMLImageElement>();
 export const artUrl = (name: string): string => `${import.meta.env.BASE_URL}art/paint/${name}.webp`;
 
+/** A fresh image for each try: one that has failed stays failed. */
+export const loadImage = (src: string): Promise<HTMLImageElement> => retry(async () => {
+  const img = new Image();
+  img.src = src;
+  await img.decode();
+  return img;
+});
+
 export async function loadPaint(): Promise<void> {
   await Promise.all(['icons', 'soil', ...THEMES.map((t) => `sky-${t}`)].map(async (name) => {
-    const img = new Image();
-    img.src = artUrl(name);
-    await img.decode();
-    images.set(name, img);
+    images.set(name, await loadImage(artUrl(name)));
   }));
 }
 

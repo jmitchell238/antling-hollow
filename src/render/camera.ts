@@ -11,3 +11,8 @@ export function cameraTop(barBottom: number, zoom: number, tile: number): number
   // No higher than the sky we have to mirror.
   return Math.max(-GROUND_ROW * tile, Math.min(0, over));
 }
+
+/** How far past the bottom of the world the camera may look, so deep ants clear the bottom buttons. */
+export function cameraBottom(covered: number, zoom: number): number {
+  return covered / zoom;
+}

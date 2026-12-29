@@ -15,6 +15,19 @@
   <body>
     <canvas id="field" aria-label="The ant colony"></canvas>
     <div id="ui"></div>
+    <!-- Shown until the start screen is up. The button appears by itself if that takes too long. -->
+    <div id="loading">
+      <style>
+        #loading { position: fixed; inset: 0; z-index: 10; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 28px; background: #8fd3f4; font: 700 24px ui-rounded, system-ui, sans-serif; color: #3f2614; }
+        #loading img { width: 120px; animation: hop 0.7s ease-in-out infinite alternate; }
+        #loading button { visibility: hidden; animation: appear 0s 12s forwards; font: inherit; color: inherit; padding: 18px 34px; border-radius: 999px; border: 4px solid #3f2614; background: #ffd964; }
+        #loading.stuck button { visibility: visible; }
+        @keyframes hop { to { transform: translateY(-14px); } }
+        @keyframes appear { to { visibility: visible; } }
+      </style>
+      <img src="/icons/icon-192.png" alt="Loading" />
+      <button type="button" onclick="location.reload()">Try again</button>
+    </div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

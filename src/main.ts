@@ -74,6 +74,7 @@ async function start(): Promise<void> {
     });
   }
   await mainMenu();
+  document.getElementById('loading')?.remove();
 
   const GATE_CHEER: Record<string, string> = {
     cellar: 'A new room!', den: 'A new room!', crystal: 'Crystal cave!', frost: 'A new world: Frost Burrow!', iceCave: 'The ice cave!',
@@ -186,7 +187,10 @@ async function start(): Promise<void> {
   window.addEventListener('pagehide', () => void save());
   // Rotating an iPad can report the old size first; watching the canvas itself catches the real one.
   new ResizeObserver(() => renderer.resize()).observe(canvas);
-  ui.watchBar((bottom) => (renderer.barBottom = bottom));
+  ui.watchBars((top, bottom) => {
+    renderer.barBottom = top;
+    renderer.bottomBarTop = bottom;
+  });
   window.addEventListener('pointerdown', unlockAudio, { capture: true });
   window.addEventListener('keydown', unlockAudio);
   window.addEventListener('contextmenu', (e) => e.preventDefault());
@@ -194,4 +198,7 @@ async function start(): Promise<void> {
 
   if (import.meta.env.DEV) Object.assign(window, { __colony: () => state });
 }
-void start();
+start().catch((err) => {
+  console.error(err);
+  document.getElementById('loading')?.classList.add('stuck');
+});

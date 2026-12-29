@@ -1,15 +1,13 @@
 /** Creatures and food come from the sprite sheet (made in Figma); icons and the later lands' things are painted. */
 import type { BugKind, FeatureId, FoodKind } from '../sim/lands';
 import { antCell, bugCell, itemCell, queenCell, type AntAction, type AntLook, type Cell } from './atlas';
-import { loadPaint, painted, type PaintName } from './paint';
+import { loadImage, loadPaint, painted, type PaintName } from './paint';
 
 const cache = new Map<string, HTMLCanvasElement>();
 let sheet: HTMLImageElement;
 
 export async function loadSheet(): Promise<void> {
-  const img = new Image();
-  img.src = `${import.meta.env.BASE_URL}art/atlas.png`;
-  await Promise.all([img.decode(), loadPaint()]);
+  const [img] = await Promise.all([loadImage(`${import.meta.env.BASE_URL}art/atlas.png`), loadPaint()]);
   sheet = img;
 }
 

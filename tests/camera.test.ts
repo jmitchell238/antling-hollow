@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cameraTop } from '../src/render/camera';
+import { cameraBottom, cameraTop } from '../src/render/camera';
 
 const T = 48;
 /** Highest thing over a surface ant (its hearts), in world pixels. */
@@ -16,5 +16,15 @@ describe('camera top', () => {
   });
   it('never looks further up than the painted sky reaches', () => {
     expect(cameraTop(2000, 1, T)).toBe(-5 * T);
+  });
+});
+
+describe('camera bottom', () => {
+  it('lets the camera go past the world by what the bottom buttons cover', () => {
+    const zoom = 32.5 / T, covered = 148;
+    expect(cameraBottom(covered, zoom) * zoom).toBeCloseTo(covered);
+  });
+  it('stays put before the buttons have been measured', () => {
+    expect(cameraBottom(0, 1)).toBe(0);
   });
 });
