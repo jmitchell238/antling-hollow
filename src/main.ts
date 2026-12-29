@@ -186,6 +186,7 @@ async function start(): Promise<void> {
   window.addEventListener('pagehide', () => void save());
   // Rotating an iPad can report the old size first; watching the canvas itself catches the real one.
   new ResizeObserver(() => renderer.resize()).observe(canvas);
+  ui.watchBar((bottom) => (renderer.barBottom = bottom));
   window.addEventListener('pointerdown', unlockAudio, { capture: true });
   window.addEventListener('keydown', unlockAudio);
   window.addEventListener('contextmenu', (e) => e.preventDefault());

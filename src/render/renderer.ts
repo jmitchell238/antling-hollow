@@ -7,9 +7,10 @@ import { gateCentre, touchesGate } from '../sim/sim';
 import type { Ant, GameState, Helper } from '../sim/state';
 import { stats } from '../sim/upgrades';
 import { BEDS, COLS, GROUND_ROW, PANTRY_SPOT, QUEEN_SPOT, ROWS, type Point } from '../sim/world';
+import { cameraTop } from './camera';
 import { antCell, antSideCell, bugCell, itemCell, queenCell, type AntAction, type AntLook, type Cell, type Item } from './atlas';
 import { aphidSprite, bugSprite, drawCell, featureSprite, foodSprite, icon } from './sprites';
-import { T, paintTerrain } from './terrain';
+import { SHARP, T, paintTerrain } from './terrain';
 
 /** A side view's body is longer in its frame than a top view's, so it is drawn a little smaller to match. */
 const SIDE_SCALE = 0.92;
@@ -46,6 +47,8 @@ export class Renderer {
   private painted = '';
   private puffs: Puff[] = [];
   private cam = { x: 0, y: 0, set: false };
+  /** Where the top buttons end, in screen pixels. */
+  barBottom = 0;
   private width = 1;
   private height = 1;
   private scale = 1;
@@ -106,8 +109,8 @@ export class Renderer {
     const viewW = this.width / zoom, viewH = this.height / zoom;
     const at = (a: Ant): Point => ({ x: (a.px + (a.x - a.px) * alpha) * T, y: (a.py + (a.y - a.py) * alpha) * T });
     const me = at(s.scout);
-    const clamp = (v: number, view: number, size: number): number => (view >= size ? (size - view) / 2 : Math.max(0, Math.min(size - view, v)));
-    const tx = clamp(me.x - viewW / 2, viewW, COLS * T), ty = clamp(me.y - viewH / 2, viewH, ROWS * T);
+    const clamp = (v: number, view: number, size: number, min = 0): number => (view >= size ? Math.min(min, (size - view) / 2) : Math.max(min, Math.min(size - view, v)));
+    const tx = clamp(me.x - viewW / 2, viewW, COLS * T), ty = clamp(me.y - viewH / 2, viewH, ROWS * T, cameraTop(this.barBottom, zoom, T));
     const ease = this.cam.set ? Math.min(1, dt * 6) : 1;
     this.cam = { x: this.cam.x + (tx - this.cam.x) * ease, y: this.cam.y + (ty - this.cam.y) * ease, set: true };
 
@@ -116,6 +119,14 @@ export class Renderer {
     g.fillRect(0, 0, this.canvas.width, this.canvas.height);
     g.setTransform(this.scale * zoom, 0, 0, this.scale * zoom, -this.cam.x * this.scale * zoom, -this.cam.y * this.scale * zoom);
     g.drawImage(this.terrain, 0, 0, COLS * T, ROWS * T);
+    // Above the top of the world: the sky again, mirrored so the join does not show.
+    const above = Math.min(-this.cam.y, GROUND_ROW * T);
+    if (above > 0) {
+      g.save();
+      g.scale(1, -1);
+      g.drawImage(this.terrain, 0, 0, this.terrain.width, above * SHARP, 0, 0, COLS * T, above);
+      g.restore();
+    }
 
     const place = (x: number, y: number, size: number, turn: number, paint: (w: number) => void): void => {
       const w = size * T;

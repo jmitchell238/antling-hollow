@@ -5,7 +5,7 @@ import { sky, soil } from './paint';
 
 export const T = 40;
 /** The painted ground is stored sharper than one unit per pixel, for big laptop screens. */
-const SHARP = 1.6;
+export const SHARP = 1.6;
 
 /** Same speckles every time for the same tile. */
 const noise = (a: number, b: number): number => {
