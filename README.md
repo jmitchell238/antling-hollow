@@ -16,6 +16,10 @@ No ads, no purchases, no accounts, no tracking. The colony is saved on the devic
 
 The yellow arrow always points at the next useful thing. Hold the gear button for the grown-up panel (save copy, load, start over).
 
+## Music and sounds
+
+The speaker button (top bar and start screen) has separate Music and Sounds switches and the Credits. Songs (`public/audio/music`, listed in `src/audio/songs.ts`) are fetched after the first tap into their own cache, `antling-hollow-music-v1`, and are not part of the install. Effects (`public/audio/sfx`) are. Licences are in [CREDITS.md](CREDITS.md).
+
 ## Development
 
 ```text
@@ -36,4 +40,4 @@ Pushing to `main` tests, builds and deploys to GitHub Pages. Bump `public/js/con
 
 ## License
 
-All rights reserved. See [LICENSE](LICENSE).
+All rights reserved. See [LICENSE](LICENSE). The music is by others and keeps its own licence: see [CREDITS.md](CREDITS.md).
