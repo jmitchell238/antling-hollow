@@ -1,0 +1,195 @@
+{
+  "tap": {
+    "files": [
+      "audio/sfx/tap-1.mp3",
+      "audio/sfx/tap-2.mp3",
+      "audio/sfx/tap-3.mp3"
+    ],
+    "gain": 0.4,
+    "bend": 0.04
+  },
+  "pickup": {
+    "files": [
+      "audio/sfx/pickup-1.mp3",
+      "audio/sfx/pickup-2.mp3",
+      "audio/sfx/pickup-3.mp3"
+    ],
+    "gain": 0.5,
+    "bend": 0.04
+  },
+  "pebble": {
+    "files": [
+      "audio/sfx/pebble-1.mp3",
+      "audio/sfx/pebble-2.mp3",
+      "audio/sfx/pebble-3.mp3"
+    ],
+    "gain": 0.45,
+    "bend": 0.04
+  },
+  "step": {
+    "files": [
+      "audio/sfx/step-1.mp3",
+      "audio/sfx/step-2.mp3",
+      "audio/sfx/step-3.mp3"
+    ],
+    "gain": 0.18,
+    "bend": 0.08
+  },
+  "grass": {
+    "files": [
+      "audio/sfx/grass-1.mp3",
+      "audio/sfx/grass-2.mp3",
+      "audio/sfx/grass-3.mp3"
+    ],
+    "gain": 0.18,
+    "bend": 0.08
+  },
+  "deposit": {
+    "files": [
+      "audio/sfx/deposit-1.mp3",
+      "audio/sfx/deposit-2.mp3",
+      "audio/sfx/deposit-3.mp3"
+    ],
+    "gain": 0.5,
+    "bend": 0.04
+  },
+  "feed": {
+    "files": [
+      "audio/sfx/feed-1.mp3",
+      "audio/sfx/feed-2.mp3"
+    ],
+    "gain": 0.6,
+    "bend": 0.04
+  },
+  "egg": {
+    "files": [
+      "audio/sfx/egg.mp3"
+    ],
+    "gain": 0.65,
+    "bend": 0.04
+  },
+  "nest": {
+    "files": [
+      "audio/sfx/nest.mp3"
+    ],
+    "gain": 0.55,
+    "bend": 0.04
+  },
+  "hatch": {
+    "files": [
+      "audio/sfx/hatch-1.mp3",
+      "audio/sfx/hatch-2.mp3"
+    ],
+    "gain": 0.65,
+    "bend": 0.04
+  },
+  "dig": {
+    "files": [
+      "audio/sfx/dig-1.mp3",
+      "audio/sfx/dig-2.mp3",
+      "audio/sfx/dig-3.mp3",
+      "audio/sfx/dig-4.mp3"
+    ],
+    "gain": 0.45,
+    "bend": 0.06
+  },
+  "dug": {
+    "files": [
+      "audio/sfx/dug.mp3"
+    ],
+    "gain": 0.75,
+    "bend": 0.01
+  },
+  "hit": {
+    "files": [
+      "audio/sfx/hit-1.mp3",
+      "audio/sfx/hit-2.mp3"
+    ],
+    "gain": 0.55,
+    "bend": 0.04
+  },
+  "chased": {
+    "files": [
+      "audio/sfx/chased.mp3"
+    ],
+    "gain": 0.65,
+    "bend": 0.04
+  },
+  "buy": {
+    "files": [
+      "audio/sfx/buy.mp3"
+    ],
+    "gain": 0.6,
+    "bend": 0.04
+  },
+  "no": {
+    "files": [
+      "audio/sfx/no.mp3"
+    ],
+    "gain": 0.4,
+    "bend": 0.04
+  },
+  "full": {
+    "files": [
+      "audio/sfx/full.mp3"
+    ],
+    "gain": 0.4,
+    "bend": 0.04
+  },
+  "boost": {
+    "files": [
+      "audio/sfx/boost.mp3"
+    ],
+    "gain": 0.6,
+    "bend": 0.04
+  },
+  "warp": {
+    "files": [
+      "audio/sfx/warp.mp3"
+    ],
+    "gain": 0.6,
+    "bend": 0.04
+  },
+  "firefly": {
+    "files": [
+      "audio/sfx/firefly.mp3"
+    ],
+    "gain": 0.5,
+    "bend": 0.04
+  },
+  "gift": {
+    "files": [
+      "audio/sfx/gift.mp3"
+    ],
+    "gain": 0.4,
+    "bend": 0.04
+  },
+  "treasure": {
+    "files": [
+      "audio/sfx/treasure.mp3"
+    ],
+    "gain": 0.7,
+    "bend": 0.01
+  },
+  "retreat": {
+    "files": [
+      "audio/sfx/retreat.mp3"
+    ],
+    "gain": 0.5,
+    "bend": 0.01
+  },
+  "travel": {
+    "files": [
+      "audio/sfx/travel.mp3"
+    ],
+    "gain": 0.6,
+    "bend": 0.01
+  },
+  "party": {
+    "files": [
+      "audio/sfx/party.mp3"
+    ],
+    "gain": 0.65,
+    "bend": 0.01
+  }
+}
