@@ -1,13 +1,15 @@
 import './style.css';
 import { switches, withSwitches } from './debug/debug';
-import { play, unlockAudio } from './platform/audio';
+import { installAudio, jukebox, play } from './platform/audio';
+import { cueFor } from './platform/cues';
+import { placeFor } from './audio/songs';
 import { Input } from './platform/input';
 import { SLOTS, loadGame, saveGame, type Slot } from './platform/store';
 import { startUpdates } from './platform/update';
 import { Renderer } from './render/renderer';
 import { antSprite, bugSprite, featureSprite, icon, loadSheet } from './render/sprites';
 import { applyOffline } from './sim/offline';
-import { allDone } from './sim/rules';
+import { allDone, landOf } from './sim/rules';
 import { newestLand, travel, visit } from './sim/colonies';
 import { STEP, step, type GameEvent } from './sim/sim';
 import { newGame, type GameState } from './sim/state';
@@ -38,13 +40,13 @@ async function start(): Promise<void> {
       if (!travel(state, Date.now())) return;
       celebrated = false;
       void save();
-      play('dug');
+      play('travel');
       ui.arrive();
     },
     visit: (land) => {
       if (!visit(state, land, Date.now())) return;
       celebrated = allDone(state);
-      play('egg');
+      play('travel');
       // What the helpers there did meanwhile.
       comeBack();
     },
@@ -82,51 +84,33 @@ async function start(): Promise<void> {
 
   function react(events: GameEvent[]): void {
     for (const e of events) {
-      // Only the scout's own doings make noise; a busy colony would not stop chattering otherwise.
+      const cue = cueFor(e, state);
+      if (cue) play(cue.name, cue.gap);
       const mine = Math.hypot(e.at.x - state.scout.x, e.at.y - state.scout.y) < 3;
-      if (e.type === 'pickup' && mine) {
-        play('pickup');
-        renderer.handled();
-      }
+      if (e.type === 'pickup' && mine) renderer.handled();
       else if (e.type === 'deposit') {
-        if (mine) {
-        play('deposit');
-        renderer.handled();
-      }
+        if (mine) renderer.handled();
         renderer.burst(e.at, '#ffd23c', 4);
       } else if (e.type === 'egg') {
-        play('egg');
-      renderer.laid();
+        renderer.laid();
         renderer.burst(e.at, '#fff', 10);
       } else if (e.type === 'hatch') {
-        play('hatch');
         renderer.burst(e.at, '#ffb347', 14);
         const newest = state.helpers[state.helpers.length - 1];
         if (newest) ui.cheer([antSprite(newest.role)], 'A new helper!');
       } else if (e.type === 'dug') {
-        play('dug');
         renderer.burst(e.at, '#c98d52', 24);
         ui.cheer([icon('dig')], GATE_CHEER[e.gate] ?? 'A new room!');
-      } else if (e.type === 'boost') {
-        play('hatch');
-        renderer.burst(e.at, '#ff8fc4', 18);
-      } else if (e.type === 'warp') {
-        play('egg');
-        renderer.burst(e.at, '#b79cff', 18);
-      } else if (e.type === 'firefly') {
-        play('deposit');
-        renderer.burst(e.at, '#eaff7a', 14);
-      } else if (e.type === 'gift') renderer.burst(e.at, '#ff8fb1', 8);
+      } else if (e.type === 'boost') renderer.burst(e.at, '#ff8fc4', 18);
+      else if (e.type === 'warp') renderer.burst(e.at, '#b79cff', 18);
+      else if (e.type === 'firefly') renderer.burst(e.at, '#eaff7a', 14);
+      else if (e.type === 'gift') renderer.burst(e.at, '#ff8fb1', 8);
       else if (e.type === 'treasure') {
-        play('chased');
         renderer.burst(e.at, '#ffd23c', 24);
         ui.cheer([featureSprite('chest'), icon('food'), icon('pebble')], `Treasure! +${e.food} and +${e.pebbles}`);
-      } else if (e.type === 'hit') {
-        play('hit');
-        renderer.burst(e.at, '#ef4d63', 6);
-      } else if (e.type === 'retreat') ui.cheer([icon('heart')], 'Home for a rest!');
+      } else if (e.type === 'hit') renderer.burst(e.at, '#ef4d63', 6);
+      else if (e.type === 'retreat') ui.cheer([icon('heart')], 'Home for a rest!');
       else if (e.type === 'chased') {
-        play('chased');
         renderer.burst(e.at, '#8fe36b', 24);
         ui.cheer([bugSprite(e.bug), icon('food')], `It ran off! +${e.food}`);
       }
@@ -159,9 +143,12 @@ async function start(): Promise<void> {
       }
       if (digNoise > 2) {
         digNoise = 0;
-        play('dig', 0.3);
+        play('dig', 0.4);
       }
+      // Tiny feet: soil underground, grass up on the surface.
+      if (state.scout.moving) play(state.scout.y < 5 ? 'grass' : 'step', 0.26);
     } else owed = 0;
+    jukebox.setPlace(slot ? placeFor(landOf(state).theme) : 'day');
     renderer.draw(state, ui.paused ? 1 : owed / STEP, dt, ui.paused ? null : input.stick);
     ui.refresh();
     fps += (1 / Math.max(dt, 0.001) - fps) * 0.05;
@@ -191,8 +178,7 @@ async function start(): Promise<void> {
     renderer.barBottom = top;
     renderer.bottomBarTop = bottom;
   });
-  window.addEventListener('pointerdown', unlockAudio, { capture: true });
-  window.addEventListener('keydown', unlockAudio);
+  installAudio();
   window.addEventListener('contextmenu', (e) => e.preventDefault());
   startUpdates(save);
 

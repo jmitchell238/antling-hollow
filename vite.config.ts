@@ -52,7 +52,9 @@ export default defineConfig({
       workbox: {
         // The sprite sheet is over the 2 MB default. Painted art is .webp.
         maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
-        globPatterns: ['**/*.{js,css,html,png,webp,json,webmanifest}'],
+        globPatterns: ['**/*.{js,css,html,png,webp,json,webmanifest,mp3}'],
+        // The songs are not part of the install: the game fetches them later into their own cache (src/audio/jukebox.ts).
+        globIgnores: ['**/audio/music/**'],
         dontCacheBustURLsMatching: /-[A-Za-z0-9_-]{8}\.(?:js|css)$/,
       },
     }),

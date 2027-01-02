@@ -1,6 +1,7 @@
 /** The buttons and panels around the play field: pictures first, big targets. */
 import { anyDebug, nextTap, TAPS_NEEDED, type TapRun } from '../debug/debug';
-import { isMuted, play, setMuted } from '../platform/audio';
+import { SONGS } from '../audio/songs';
+import { isOn, play, setOn, type Switch } from '../platform/audio';
 import { HUB_URL, detectHub } from '../platform/hub';
 import { canTravel, colonyAt, newestLand, unlockProgress } from '../sim/colonies';
 import { FEATURES, landFor } from '../sim/lands';
@@ -91,10 +92,7 @@ export class Ui {
       this.host.save();
       location.href = HUB_URL;
     }));
-    const sound = this.button(isMuted() ? 'mute' : 'sound', 'Sound on or off', () => {
-      setMuted(!isMuted());
-      sound.replaceChildren(pic(icon(isMuted() ? 'mute' : 'sound')));
-    });
+    const sound = this.soundButton();
     top.append(sound, this.holdButton('gear', 'Grown-ups: press and hold', () => this.grownUps()));
 
     this.upButton = this.button('up', 'Upgrades', () => this.upgrades());
@@ -104,6 +102,11 @@ export class Ui {
     this.top = top;
     this.bottom = bottom;
     root.append(top, bottom, this.debugBadge, this.banner, this.sheet, this.start);
+    // Every button ticks, except those that make a sound of their own (data-quiet).
+    root.addEventListener('click', (e) => {
+      const b = (e.target as Element).closest('button');
+      if (b && !b.dataset.quiet) play('tap');
+    });
   }
 
   /** Calls back with where the top buttons end and the bottom ones start, whenever they change size. */
@@ -113,6 +116,45 @@ export class Ui {
     watcher.observe(this.top);
     watcher.observe(this.bottom);
     window.addEventListener('resize', measure);
+  }
+
+  /** Opens the sound panel; shows the crossed-out speaker when both switches are off. */
+  private soundButton(): HTMLButtonElement {
+    const b = this.button('sound', 'Music, sounds and credits', () => this.soundPanel());
+    b.classList.add('speaker');
+    this.showSpeaker(b);
+    return b;
+  }
+
+  private showSpeaker(b: Element): void {
+    b.replaceChildren(pic(icon(isOn('music') || isOn('sounds') ? 'sound' : 'mute')));
+  }
+
+  private soundPanel(): void {
+    const toggle = (which: Switch, name: string): HTMLButtonElement => {
+      const on = isOn(which);
+      const b = el('button', { className: `plain switch${on ? ' on' : ''}`, ariaPressed: String(on) }, `${name}: ${on ? 'On' : 'Off'}`);
+      b.addEventListener('click', () => {
+        setOn(which, !on);
+        for (const speaker of this.root.querySelectorAll('.speaker')) this.showSpeaker(speaker);
+        this.soundPanel();
+      });
+      return b;
+    };
+    const credits = el('button', { className: 'plain switch' }, 'Credits');
+    credits.addEventListener('click', () => this.credits());
+    this.open('Music and sounds', el('div', { className: 'row' }, toggle('music', 'Music'), toggle('sounds', 'Sounds')), el('div', { className: 'row' }, credits));
+  }
+
+  /** Who made what. The words are part of the game, so this works offline; the links need a connection. */
+  private credits(): void {
+    const link = (text: string, href: string): HTMLAnchorElement => el('a', { href, target: '_blank', rel: 'noopener' }, text);
+    this.open('Credits',
+      el('p', { className: 'note' }, 'Music'),
+      ...SONGS.map((s) => el('p', { className: 'credit' }, `"${s.title}" by ${s.author} (incompetech.com). `,
+        link('Source', s.source), ' · ', link(s.license, s.licenseUrl), ` · Changes: ${s.changes}.`)),
+      el('p', { className: 'note' }, 'Sound effects were made for this game with ElevenLabs, then trimmed and volume adjusted.'),
+      el('p', { className: 'note' }, 'Art is original to this game; the start screen and backdrops were generated with an AI image model.'));
   }
 
   /** True while a panel is up: the colony waits. */
@@ -144,8 +186,12 @@ export class Ui {
       home.classList.add('corner');
       this.start.append(home);
     }
+    const sound = this.soundButton();
+    sound.classList.add('corner', 'right');
+    this.start.append(sound);
     // Five quick taps on the version tag open the debug menu. Nothing on screen says so.
     const tag = el('button', { className: 'version' }, `v${__APP_VERSION__}${anyDebug() ? ' · DEBUG' : ''}`);
+    tag.dataset.quiet = '1';
     tag.addEventListener('click', () => {
       this.taps = nextTap(this.taps, performance.now());
       if (this.taps.count < TAPS_NEEDED) return;
@@ -193,7 +239,9 @@ export class Ui {
     if (report.pebbles) rows.push(row('pebble', report.pebbles));
     if (report.hatched) rows.push(row('ant', report.hatched));
     if (report.dug.length) rows.push(row('dig', report.dug.length));
-    if (rows.length) this.open('Your helpers kept busy!', ...rows);
+    if (!rows.length) return;
+    this.open('Your helpers kept busy!', ...rows);
+    play('buy', 0.08, 0.2);
   }
 
   private button(name: IconName, label: string, action: () => void): HTMLButtonElement {
@@ -255,6 +303,7 @@ export class Ui {
       const ok = canBuy(s, id);
       const b = el('button', { className: `tile${ok ? ' ready' : ''}`, ariaLabel: UPGRADES[id].name },
         pic(UPGRADE_ICON[id](), 'big'), el('span', {}, UPGRADES[id].name), stars, price);
+      b.dataset.quiet = '1';
       b.addEventListener('click', () => {
         if (!buy(this.host.state(), id)) return play('no');
         play('buy');
@@ -278,6 +327,7 @@ export class Ui {
       const count = s.helpers.filter((h) => h.role === role).length;
       const move = (from: Role | undefined, to: Role | undefined, sign: string): HTMLButtonElement => {
         const b = el('button', { className: 'step', ariaLabel: `${sign} ${ROLE_LABEL[role]}`, disabled: !from || !to }, sign);
+        b.dataset.quiet = '1';
         b.addEventListener('click', () => {
           if (from && to && reassign(this.host.state(), from, to)) {
             play('deposit');
@@ -383,6 +433,9 @@ export class Ui {
     // The land after this one brings FEATURES[s.land], while there are new ones left.
     const fresh = FEATURES[s.land];
     const go = el('button', { className: 'tile ready next', ariaLabel: 'Go to the next land' }, pic(icon('land'), 'big'), el('span', {}, 'Go to the next land'));
+    go.dataset.quiet = '1';
+    // After the sound of the last dig or bug.
+    play('party', 1, 1.2);
     go.addEventListener('click', () => {
       this.close();
       this.host.travel();
